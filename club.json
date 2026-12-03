@@ -1,20 +1,8 @@
 {
  "clubId": "830697",
  "name": "MADRAS  FC",
- "currentDivision": 6,
- "season": {
-  "division": 6,
-  "bestDivision": 2,
-  "wins": 77,
-  "ties": 23,
-  "losses": 61,
-  "points": 104,
-  "games": 161,
-  "goals": 411,
-  "goalsAgainst": 372,
-  "promotions": 5,
-  "relegations": 2
- },
+ "currentDivision": 8,
+ "season": null,
  "overall": {
   "clubId": "830697",
   "bestDivision": "3",
