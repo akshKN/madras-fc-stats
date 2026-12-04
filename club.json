@@ -1,8 +1,20 @@
 {
  "clubId": "830697",
  "name": "MADRAS  FC",
- "currentDivision": 8,
- "season": null,
+ "currentDivision": 6,
+ "season": {
+  "division": 6,
+  "bestDivision": 6,
+  "wins": 1,
+  "ties": 1,
+  "losses": 3,
+  "points": 4,
+  "games": 5,
+  "goals": 11,
+  "goalsAgainst": 16,
+  "promotions": 0,
+  "relegations": 0
+ },
  "overall": {
   "clubId": "830697",
   "bestDivision": "3",
@@ -13,19 +25,19 @@
   "finishesInDivision4Group1": "0",
   "finishesInDivision5Group1": "0",
   "finishesInDivision6Group1": "0",
-  "gamesPlayed": "257",
+  "gamesPlayed": "262",
   "gamesPlayedPlayoff": "23",
-  "goals": "633",
-  "goalsAgainst": "603",
+  "goals": "644",
+  "goalsAgainst": "619",
   "promotions": "8",
   "relegations": "3",
-  "losses": "103",
-  "ties": "35",
-  "wins": "119",
-  "wstreak": "0",
-  "unbeatenstreak": "0",
-  "skillRating": "1641",
+  "losses": "106",
+  "ties": "36",
+  "wins": "120",
+  "wstreak": "1",
+  "unbeatenstreak": "1",
+  "skillRating": "1590",
   "reputationtier": "1",
-  "leagueAppearances": "234"
+  "leagueAppearances": "239"
  }
 }
