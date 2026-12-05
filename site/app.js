@@ -3,6 +3,8 @@ import { CLUBS, CLUB_ORDER, THEMES, tagFor, clubId } from './clubs.js';
 import * as E from './events.js';
 import * as A from './analytics.js';
 import * as X from './experiments.js';
+import * as H from './history.js';
+import * as SC from './scouting.js';
 
 const cfg = window.MFC_CONFIG || {};
 const TZ = cfg.timeZone || 'America/Chicago';
@@ -10,6 +12,7 @@ const qs = new URLSearchParams(location.search);
 const BASE = (qs.get('data') || cfg.dataBase || '').replace(/\/?$/, '/');
 const PLAYERS_URL = qs.get('players') || cfg.playersUrl || './players.json';
 const EXP_URL = qs.get('experiments') || cfg.experimentsUrl || './experiments.json';
+const HIST_URL = qs.get('history') || cfg.historyUrl || './history.json';
 const REPO = cfg.repo || 'akshKN/madras-fc-stats';
 const EXP_PATH = cfg.experimentsPath || 'experiments.json';
 const DEMO = !!cfg.demoEditor; // offline preview: edits stay in memory
@@ -58,8 +61,14 @@ const state = {
   period: 'all',
   sort: { key: 'rating', dir: -1 },
   cmp: { a: null, b: null, range: 10 },
-  anView: 'team', // analytics: team | exp
+  anView: 'team', // analytics: team | scout | exp
+  scout: null, // scouting: selected player
+  lineup: null, // lineup builder: { name: 'forward' | 'midfielder' }
+  pairSort: 'n',
+  pairAll: false,
+  oppGap: 0,
   role: null, // analytics roles section
+  hist: { season: 'fc27', split: 'before', type: 'all', result: 'all', player: '', opp: '', limit: 30 },
   me: store.get('me'),
   themeId: store.get('theme'),
   lastTab: null,
@@ -549,8 +558,9 @@ function viewAnalytics() {
   const trRows = tr.map((t) => `<li class="block"><div class="row-between"><span>${t.names.map(plink).join(' · ')}</span><span class="v num">${pct(t.winPct)}</span></div><div class="k num">${t.n} games · ${t.w}W ${t.d}D ${t.l}L · ${t.gf}–${t.ga}</div></li>`).join('');
   const anSeg = (v, label) => `<button type="button" class="seg press" data-an="${v}" aria-pressed="${state.anView === v}">${label}</button>`;
   const head = `<div class="page-title rise"><h1>Analytics</h1><p class="muted">Compare players and see what works for the squad.</p></div>
-    <div class="segs">${anSeg('team', 'Players & team')}${anSeg('exp', 'Experiments')}</div>`;
+    <div class="segs">${anSeg('team', 'Players & team')}${anSeg('scout', 'Scouting')}${anSeg('exp', 'Experiments')}</div>`;
   if (state.anView === 'exp') return `${head}${experimentsHTML()}${footerHTML()}`;
+  if (state.anView === 'scout') return `${head}${scoutingHTML()}${footerHTML()}`;
   return `${head}
     <section class="card pad rise"><div class="card-head"><h2>Compare</h2><span class="muted small">${cmp.games} club games</span></div>
       <div class="cmp-pick"><select id="cmp-a" aria-label="Player one">${opt(c.a)}</select><span class="muted">vs</span><select id="cmp-b" aria-label="Player two">${opt(c.b)}</select></div>
@@ -922,6 +932,277 @@ async function copyRecap() {
   }
 }
 
+
+
+/* ---------------- SCOUTING ---------------- */
+let scoutCache = null;
+function scoutReport() {
+  if (!scoutCache || scoutCache.matches !== D.matches) scoutCache = { matches: D.matches, r: SC.build(D.matches, D.events) };
+  return scoutCache.r;
+}
+const ROLE_SHORT = { forward: 'FWD', midfielder: 'MID', defender: 'DEF', goalkeeper: 'GK' };
+const evBadge = (ev) => `<span class="evb ${ev.level}">${ev.label}</span>`;
+const decMark = (confirmed) => (confirmed ? '' : '<sup class="src-mark d" aria-label="decoded">D</sup>');
+const scoreBar = (v) => `<div class="sbar" aria-hidden="true"><i style="width:${v ?? 0}%"></i><b></b></div>`;
+
+function scoutingHTML() {
+  const rep = scoutReport();
+  const rows = SC.squadRows(rep);
+  if (!rows.length) return '<section class="card pad"><p class="empty">Not enough matches yet.</p></section>';
+  if (!rep.players.has(state.scout)) state.scout = rep.players.has(state.me) ? state.me : rows[0].name;
+  const table = `<section class="card pad rise"><div class="card-head"><h2>Squad scouting</h2><span class="muted small">tap a player</span></div>
+    <div class="table-wrap"><table class="sctab"><thead><tr><th>Player</th><th>Style</th><th>Best fit</th><th>Key strength</th><th>Key weakness</th><th>Evidence</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr${r.name === state.scout ? ' class="me"' : ''}><td><button type="button" class="pname" data-scout="${esc(r.name)}">${esc(r.name)}</button>${r.role ? `<span class="pos">${ROLE_SHORT[r.role]}</span>` : ''}</td><td>${r.style ? esc(r.style) : '<span class="k">—</span>'}</td><td>${r.fit ? esc(r.fit) : '<span class="k">—</span>'}</td><td>${r.strength ? esc(r.strength) : '<span class="k">—</span>'}</td><td>${r.weakness ? esc(r.weakness) : '<span class="k">—</span>'}</td><td>${evBadge(r.evidence)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="note">Everyone is compared with squad-mates in the same broad role (forward or midfielder: EA doesn’t record exact positions). Players with under ${SC.MIN_APPS} games in a role get no labels.</p></section>`;
+  return table + playerScoutHTML(rep, rep.players.get(state.scout), rows) + outlookHTML(state.scout) + chemistryHTML() + lineupHTML(rep) + forecastHTML() + methodHTML(rep);
+}
+
+function playerScoutHTML(rep, p, rows) {
+  const roleWord = p.primary ? { forward: 'forwards', midfielder: 'midfielders', defender: 'defenders', goalkeeper: 'keepers' }[p.primary] : 'the squad';
+  const pick = `<select id="sc-player" aria-label="Player">${rows.map((r) => `<option value="${esc(r.name)}"${r.name === p.name ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
+  const low = p.evidence.level === 'low';
+  const dims = Object.entries(SC.DIMENSIONS).map(([k, d]) => `<li><span class="dl">${d.label}</span>${scoreBar(p.dims[k])}<span class="num dv">${p.dims[k] ?? '–'}</span></li>`).join('');
+  const styles = p.styles.length ? p.styles.map((st) => `<li class="block"><div class="row-between"><b>${esc(st.label)}</b><span class="evb ${st.strength === 'Strong' ? 'strong' : 'moderate'}">${st.strength}</span></div>
+      <div class="k">${st.evidence.map((f) => `${esc(f.label)}${decMark(f.confirmed)} ${fmtVal(f.value, f.fmt)} vs ${fmtVal(f.avg, f.fmt)} avg`).join(' · ')}</div>
+      ${st.decoded ? '<div class="k">Partly based on decoded event codes.</div>' : ''}</li>`).join('')
+    : `<li class="k">${low ? `Needs ${SC.MIN_APPS}+ games in one role.` : 'No style stands out clearly yet — the numbers sit close to the role average.'}</li>`;
+  const sw = (xs, empty) => (xs.length ? xs.map((x) => `<li><span>${esc(x.sentence)}${decMark(x.confirmed)}</span><span class="v num">${fmtVal(x.value, x.fmt)}<br><span class="k">avg ${fmtVal(x.avg, x.fmt)}</span></span></li>`).join('') : `<li class="k">${empty}</li>`);
+  const fit = p.fit.map((f, i) => {
+    const close = i === 0 && p.fit[1] && f.projected - p.fit[1].projected < 5;
+    return `<li class="block"><div class="row-between"><b>${f.label}</b><span class="num">${f.projected ?? '–'}</span></div>${scoreBar(f.projected)}
+      <div class="k">${f.observed ? `Played there ${f.observed.apps}× · rating ${fx(f.observed.rating, 2)} vs ${fx(f.observed.roleRating, 2)} for all ${f.label.toLowerCase() === 'midfield' ? 'midfielders' : 'forwards'}` : 'Never played there — projection only'}</div>
+      ${f.supports.length ? `<div class="k">Backed by: ${f.supports.join(', ')}</div>` : ''}${f.limits.length ? `<div class="k">Holding it back: ${f.limits.join(', ')}</div>` : ''}
+      ${close ? '<div class="k">Too close to call between the top two.</div>' : ''}</li>`;
+  }).join('');
+  const tactics = p.tactics.map((t) => `<li><span class="dl">${t.label}</span>${scoreBar(t.score)}<span class="num dv">${t.score}</span></li>`).join('');
+  const dev = p.development;
+  const devHTML = !dev.ready ? `<p class="empty">${dev.need ? `${dev.need} more game${dev.need === 1 ? '' : 's'} needed to compare recent form with earlier form.` : 'Not enough data yet.'}</p>`
+    : dev.items.length ? `<ul class="list">${dev.items.map((x) => `<li><span>${x.up ? '▲' : '▼'} ${esc(x.label)}${decMark(x.confirmed)}</span><span class="v num ${x.up ? 'up' : 'down'}">${fmtVal(x.before, x.fmt)} → ${fmtVal(x.after, x.fmt)}</span></li>`).join('')}</ul><p class="note">Last ${dev.nAfter} games vs the ${dev.nBefore} before. Only bigger changes are listed; 10 games is still a small window.</p>`
+    : '<p class="empty">No big changes between the last 10 games and earlier.</p>';
+  const tr = p.trend;
+  const trendLine = tr.delta != null ? `<p class="k num">Match rating: ${fx(tr.earlier, 2)} earlier → ${fx(tr.recent, 2)} over the last 10 (${tr.delta >= 0 ? '+' : ''}${fx(tr.delta, 2)}).</p>` : '';
+  const primaryNote = p.primary ? `${p.roleApps} of ${p.apps} games as ${ROLE_SHORT[p.primary]}` : `${p.apps} games`;
+
+  return `<section class="card pad rise" id="sc-dna"><div class="card-head"><h2>Player DNA</h2>${evBadge(p.evidence)}</div>
+      <div class="cmp-pick">${pick}</div>
+      <p class="k">${esc(primaryNote)} · compared with the squad’s ${roleWord} · 50 = their average</p>
+      <ul class="dims">${dims}</ul>
+      ${low ? `<p class="note warnnote">Only ${p.roleApps} games in this role — scores are pulled toward average and no verdicts are given.</p>` : ''}</section>
+    <section class="card pad rise"><div class="card-head"><h2>Playing style</h2></div><ul class="list">${styles}</ul></section>
+    <section class="card pad rise"><div class="card-head"><h2>Strengths &amp; weaknesses</h2></div>
+      <h3 class="sub">Strengths</h3><ul class="list">${sw(p.strengths, low ? 'Needs more games.' : 'Nothing well above the role average.')}</ul>
+      <h3 class="sub">Weaknesses</h3><ul class="list">${sw(p.weaknesses, low ? 'Needs more games.' : 'Nothing well below the role average.')}</ul></section>
+    <section class="card pad rise"><div class="card-head"><h2>Position fit</h2><span class="muted small">projected · 50 = squad average</span></div>
+      <ul class="list">${fit}</ul>
+      <p class="note">A heuristic fit score from the player’s whole profile, not a prediction. EA only records forward / midfielder / defender / keeper, so exact positions like ST or CAM can’t be judged. Defence appears once someone plays there.</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Tactical fit</h2><span class="muted small">50 = role average</span></div>
+      <ul class="dims">${tactics}</ul>
+      <p class="note">Measured from: ${Object.values(SC.TACTICS).map((t) => `<b>${t.label.toLowerCase()}</b> — ${t.desc}`).join('; ')}.</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Development</h2></div>${trendLine}${devHTML}</section>`;
+}
+
+
+const ppgFmt = (x) => (x == null ? '–' : x.toFixed(2));
+const sgn = (x, d = 2) => (x == null ? '–' : `${x >= 0 ? '+' : ''}${x.toFixed(d)}`);
+const recTxt = (r) => `${r.w}W ${r.d}D ${r.l}L`;
+
+function chemistryHTML() {
+  const { squad, pairs } = SC.pairs(D.matches);
+  const sortBy = { n: (a, b) => b.together.n - a.together.n, ppg: (a, b) => (b.together.ppg - a.together.ppg) || b.together.n - a.together.n, lift: (a, b) => (b.lift ?? -9) - (a.lift ?? -9) }[state.pairSort] || ((a, b) => b.together.n - a.together.n);
+  const reliable = pairs.filter((p) => p.reliable).sort(sortBy);
+  const thin = pairs.filter((p) => !p.reliable).length;
+  const pseg = (v, l) => `<button type="button" class="seg press" data-psort="${v}" aria-pressed="${state.pairSort === v}">${l}</button>`;
+  const pairRow = (p) => `<tr><td>${plink(p.a)} + ${plink(p.b)}</td><td class="num">${p.together.n}</td><td class="num">${ppgFmt(p.together.ppg)}</td><td class="num ${p.lift > 0.25 ? 'up' : p.lift < -0.25 ? 'down' : ''}">${sgn(p.lift)}</td><td class="num">${pct(p.together.winPct)}</td><td class="num">${recTxt(p.together)}</td><td class="num">${sgn(p.together.gdPerGame, 1)}</td><td class="num">${pct(p.together.passPct)}</td><td class="num">${p.oppHarder == null ? '–' : sgn(p.oppHarder, 0)}</td></tr>`;
+  const unitList = (role, label) => {
+    const us = SC.units(D.matches, role);
+    return `<h3 class="sub">${label}</h3>${us.length ? `<ul class="list">${us.slice(0, 6).map((u) => `<li class="block"><div class="row-between"><span>${u.names.map(plink).join(' + ')}</span><span class="v num">${pct(u.winPct)}</span></div><div class="k num">${u.n} games · ${recTxt(u)} · ${u.gf}–${u.ga} · ${ppgFmt(u.ppg)} pts/game</div><div class="bar" aria-hidden="true"><i class="grow" style="width:${Math.round((u.winPct || 0) * 100)}%"></i></div></li>`).join('')}</ul>` : '<p class="empty">No combination has played 3+ games together yet.</p>'}`;
+  };
+  return `<section class="card pad rise"><div class="card-head"><h2>Chemistry · pairs</h2><span class="muted small">squad avg ${ppgFmt(squad.ppg)} pts/game</span></div>
+      <div class="segs">${pseg('n', 'Most games')}${pseg('ppg', 'Best results')}${pseg('lift', 'Better together')}</div>
+      <div class="table-wrap"><table class="pairtab"><thead><tr><th>Pair</th><th>GP</th><th>Pts/gm</th><th>Lift</th><th>Win</th><th>Record</th><th>GD/gm</th><th>Team pass</th><th>Opp ±</th></tr></thead><tbody>${reliable.slice(0, state.pairAll ? 999 : 12).map(pairRow).join('')}</tbody></table></div>${reliable.length > 12 ? `<button type="button" class="chip-btn press hmore" data-pall>${state.pairAll ? 'Show top 12' : `Show all ${reliable.length}`}</button>` : ''}
+      <p class="note"><b>Lift</b> = points per game together minus the better of the two playing without the other (each needs 3+ games apart). <b>Opp ±</b> = how much stronger (+) or weaker (−) the opponents were by EA skill rating, vs the squad’s usual opposition. ${thin} pair${thin === 1 ? '' : 's'} with under ${SC.MIN_TOGETHER} games together are hidden. These are associations — a pair doing well together doesn’t prove the pairing caused it.</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Chemistry · units</h2><span class="muted small">exact groups, 3+ games</span></div>
+      ${unitList('forward', 'Front line (players tagged forward)')}${unitList('midfielder', 'Midfield (players tagged midfielder)')}
+      <p class="note">A unit is the exact set of players EA listed in that role for a match. Formation isn’t recorded, so a 2-man front line could be any shape.</p></section>`;
+}
+
+function lastLineup() {
+  const m = D.matches[0];
+  if (!m) return {};
+  return Object.fromEntries(m.players.filter((p) => p.sec > 0 && (p.pos === 'forward' || p.pos === 'midfielder')).map((p) => [p.name, p.pos]));
+}
+
+function lineupHTML(rep) {
+  if (!state.lineup) state.lineup = lastLineup();
+  const sel = state.lineup;
+  const names = SC.squadRows(rep).map((r) => r.name);
+  const chips = names.map((n) => { const r = sel[n]; return `<button type="button" class="seg press luchip" data-lu="${esc(n)}" aria-pressed="${!!r}">${esc(n)}${r ? ` <b>${r === 'forward' ? 'FWD' : 'MID'}</b>` : ''}</button>`; }).join('');
+  const L = SC.lineup(D.matches, rep, sel);
+  const head = `<section class="card pad rise" id="lineup"><div class="card-head"><h2>Lineup builder</h2><span class="muted small">tap: FWD → MID → off</span></div>
+    <div class="segs">${chips}</div>
+    <div class="segs"><button type="button" class="chip-btn press" data-lu-reset>Last match’s lineup</button><button type="button" class="chip-btn press" data-lu-clear>Clear</button></div>`;
+  if (!L) return `${head}<p class="empty">Pick at least two players.</p></section>`;
+  const recLine = (label, r, sub) => `<li><span>${label}${sub ? `<br><span class="k">${sub}</span>` : ''}</span><span class="v num">${r.n ? `${recTxt(r)} · ${pct(r.winPct)}<br><span class="k">${r.gf}–${r.ga} · ${ppgFmt(r.ppg)} pts/game</span>` : '<span class="k">never</span>'}</span></li>`;
+  const history = `<h3 class="sub">Past results</h3><ul class="list">
+      ${recLine('This exact group, same roles', L.sameRoles)}
+      ${recLine('This exact group, any roles', L.exact)}
+      ${L.mostSize >= 3 ? recLine(`At least ${L.mostSize} of these ${L.players.length}`, L.most) : ''}
+    </ul>`;
+  const roleRows = L.players.map((p) => `<tr><td>${plink(p.name)}<span class="pos">${p.role === 'forward' ? 'FWD' : 'MID'}</span></td><td class="num">${p.roleApps}</td><td class="num">${p.roleApps ? fx(p.rating, 2) : '–'}</td><td class="num">${fx(p.roleRating, 2)}</td><td class="num">${p.projected ?? '–'}</td></tr>`).join('');
+  const roles = `<h3 class="sub">Role check</h3><div class="table-wrap"><table><thead><tr><th>Player</th><th>GP there</th><th>Rating there</th><th>Role avg</th><th>Fit</th></tr></thead><tbody>${roleRows}</tbody></table></div>`;
+  const dims = Object.entries(SC.DIMENSIONS).filter(([k]) => k !== 'consistency').map(([k, d]) => { const t = L.dimsTop[k]; return `<li><span class="dl">${d.label}</span>${scoreBar(t?.score)}<span class="num dv">${t?.score ?? '–'}</span><span class="k lnm">${t ? esc(t.name) : ''}</span></li>`; }).join('');
+  const profile = `<h3 class="sub">Group profile · best in the group</h3><ul class="dims lu">${dims}</ul>`;
+  const flags = L.flags.length ? `<ul class="flags">${L.flags.map((f) => `<li class="${f.kind}">${f.kind === 'gap' ? '△' : f.kind === 'plus' ? '✓' : '•'} ${esc(f.text)}</li>`).join('')}</ul>` : '<p class="k">No obvious gaps in the measurable areas.</p>';
+  const best = L.pairs.filter((p) => p.reliable).sort((a, b) => b.together.ppg - a.together.ppg);
+  const pairsHTML = best.length ? `<h3 class="sub">Pairs inside this group</h3><ul class="list">${[best[0], best[best.length - 1]].filter((x, i, a) => a.indexOf(x) === i).map((p, i) => `<li><span>${i ? 'Weakest' : 'Strongest'}: ${esc(p.a)} + ${esc(p.b)}<br><span class="k">${p.together.n} games together</span></span><span class="v num">${ppgFmt(p.together.ppg)} pts/game</span></li>`).join('')}</ul>` : '';
+  return `${head}${history}${roles}${profile}${flags}${pairsHTML}
+    ${winChanceHTML(Object.keys(sel))}
+    <p class="note">Profile scores compare each player with squad-mates in their usual role, so a midfielder’s finishing score is relative to midfielders.</p></section>`;
+}
+
+
+let fcCache = null;
+function forecasts() {
+  if (!fcCache || fcCache.matches !== D.matches) fcCache = { matches: D.matches, t: SC.forecastTest(D.matches), w: SC.winTest(D.matches) };
+  return fcCache;
+}
+
+function outlookHTML(name) {
+  const { t } = forecasts();
+  const rows = SC.nextMatch(D.matches, t, name);
+  if (!rows) return '';
+  const whole = (v) => (v == null ? '–' : String(Math.round(v)));
+  const show = (v, f) => (f === 'f1' ? whole(v) : fmtVal(v, f));
+  const typ = (r) => (r.key === 'rt' ? fmtVal(r.median, 'f1') : whole(r.median));
+  const rng = (r) => (r.key === 'rt' ? `${fmtVal(r.range[0], 'f1')}–${fmtVal(r.range[1], 'f1')}` : `${whole(r.range[0])}–${whole(r.range[1])}`);
+  return `<section class="card pad rise"><div class="card-head"><h2>Next-match outlook</h2><span class="muted small">${esc(name)}</span></div>
+    <ul class="list">${rows.map((r) => `<li class="block"><div class="row-between"><b>${esc(r.label)}</b><span class="v num">usually ${rng(r)}</span></div>
+      <div class="k num">Typical game: ${typ(r)} · ${r.est ? `model: <b class="hl">${fmtVal(r.est.value, r.fmt)}</b> (likely ${show(r.est.lo, r.fmt)}–${show(r.est.hi, r.fmt)})` : 'no model beat the plain average, so none shown'}</div></li>`).join('')}</ul>
+    <p class="note">“Usually” = the middle 80% of this player’s ${rows[0].games} games. Model estimates appear only where a model beat the plain average in the forecast check, and assume an average-strength opponent; “likely” covers 80% of the misses seen in testing.</p></section>`;
+}
+
+function winChanceHTML(names) {
+  const { w } = forecasts();
+  if (!w.ready || !w.passed) return `<p class="k">No win chance shown: no model beat the squad’s plain win rate in testing.</p>`;
+  const gseg = (v, l) => `<button type="button" class="seg press" data-ogap="${v}" aria-pressed="${state.oppGap === v}">${l}</button>`;
+  const p = SC.lineupWinChance(D.matches, names, state.oppGap);
+  return `<h3 class="sub">Win chance (tested model)</h3>
+    <div class="segs">${gseg(-150, 'Weaker opponent')}${gseg(0, 'Similar')}${gseg(150, 'Stronger opponent')}</div>
+    <div class="wchance"><span class="big num">${pct(p)}</span><span class="k">rough estimate · from ${w.n} test games, error ${Math.round(w.gain * 100)}% lower than the plain win rate</span></div>
+    <p class="note">Uses only the rating gap (±150 = about the gap between the clubs we beat and the clubs we don’t) and these players’ past win rates. Lineup and opponent strength are the only things it knows; treat it as a rough guide.</p>`;
+}
+
+function forecastHTML() {
+  const { t, w } = forecasts();
+  if (!t.ready) return `<section class="card pad rise"><div class="card-head"><h2>Forecast check</h2></div><p class="empty">${t.need} more matches needed before models can be tested.</p></section>`;
+  const item = (label, passed, gain, baseErr, bestLabel, bestErr) => `<li class="block"><div class="row-between"><b>${esc(label)}</b><span class="evb ${passed ? 'strong' : 'low'}">${passed ? `✓ ${Math.round(gain * 100)}% better` : '✗ average kept'}</span></div>
+    <div class="k num">Plain average misses by ${baseErr} · best model (${esc(bestLabel)}) by ${bestErr}${!passed ? (gain > 0 ? ` — only ${Math.round(gain * 100)}% better` : ' — no better') : ''}</div></li>`;
+  const items = Object.entries(t.targets).map(([k, v]) => item(SC.TARGETS[k].label, v.passed, v.gain, fx(v.mae.baseline, 2), t.models[v.best].label, fx(v.mae[v.best], 2))).join('');
+  const win = w.ready ? item('Win or not', w.passed, w.gain, fx(w.brier.baseline, 3), 'lineup history + rating gap', fx(w.brier.model, 3)) : '';
+  return `<section class="card pad rise"><div class="card-head"><h2>Forecast check</h2><span class="muted small">${t.trainMatches} earlier · ${t.testMatches} test matches</span></div>
+    <ul class="list">${items}${win}</ul>
+    <p class="note">Each test match is predicted using only games played before it, then compared with what happened. “Misses by” = average error per player-game (for wins: Brier score, lower is better). A model is used only if it beats the plain average by ${Math.round(SC.MIN_GAIN * 100)}%+; otherwise the average stays. This re-runs automatically as matches are added. ${esc(SC.LEAK_NOTE)} With ${t.testMatches} test matches, treat this as early evidence, not proof.</p></section>`;
+}
+
+function methodHTML() {
+  return `<section class="card pad rise"><div class="card-head"><h2>How this works</h2></div>
+    <ul class="bul">
+      <li>Built automatically from every archived match — nothing is entered by hand. It updates whenever new matches arrive.</li>
+      <li>Stats are per 90 minutes of actual game time, compared with squad-mates in the same broad role.</li>
+      <li>Small samples are pulled toward the average (as if every player had ${SC.PRIOR_APPS} extra average games), so one big game can’t make a label.</li>
+      <li>Stats marked <sup class="src-mark d">D</sup> come from EA’s hidden event codes. Goals, assists, shots, passes, tackles, ratings and dribbles are confirmed; the rest are decoded but not yet checked against the game.</li>
+      <li>Left out on purpose: possession won/lost and shots on target (the codes didn’t match the game), and anything EA doesn’t record — ${SC.UNMEASURABLE.join('; ')}.</li>
+    </ul></section>`;
+}
+
+/* ---------------- HISTORY ---------------- */
+const recLine = (r) => `${r.w}W ${r.d}D ${r.l}L`;
+const SEASONS = [['fc27', 'FC 27'], ['fc26', 'FC 26'], ['fc25', 'FC 25']];
+
+function viewHistory() {
+  const h = state.hist;
+  const hseg = (attr, val, label, cur) => `<button type="button" class="seg press" data-${attr}="${val}" aria-pressed="${cur === val}">${label}</button>`;
+  // Earlier games only appear once their totals have been imported into history.json.
+  const avail = SEASONS.filter(([v, l]) => v === 'fc27' || (D.seasons || []).some((x) => x.game === l));
+  if (!avail.some(([v]) => v === h.season)) h.season = 'fc27';
+  const head = `<div class="page-title rise"><h1>History</h1><p class="muted">${avail.length > 1 ? 'Every season, all in one place.' : 'The whole FC 27 season, all in one place.'}</p></div>
+    ${avail.length > 1 ? `<div class="segs">${avail.map(([v, l]) => hseg('hs', v, l, h.season)).join('')}</div>` : ''}`;
+  if (h.season !== 'fc27') return `${head}${oldSeasonHTML(h.season)}${footerHTML()}`;
+
+  const first = D.matches.length ? Math.min(...D.matches.map((m) => m.ts)) : null;
+  const since = first ? dateFmt.format(first * 1000) : '–';
+  const cs = H.clubSplit(D.club?.overall, D.matches);
+  const row = (label, r, sub) => r ? `<tr><th scope="row">${label}${sub ? `<span class="k">${sub}</span>` : ''}</th><td class="num">${r.n}</td><td class="num">${r.w}-${r.d}-${r.l}</td><td class="num">${r.gf}–${r.ga}</td><td class="num">${r.n ? pct(r.w / r.n) : '–'}</td></tr>` : '';
+  const tot = cs.total;
+  const tiles = tot ? `<div class="tiles">
+      <div class="tile"><div class="label">Games</div><div class="big">${countNum(tot.n)}</div><div class="delta">${D.club?.overall?.gamesPlayedPlayoff ? `${esc(D.club.overall.gamesPlayedPlayoff)} playoff` : 'league + playoff'}</div></div>
+      <div class="tile"><div class="label">Record</div><div class="big num hsm">${tot.w}-${tot.d}-${tot.l}</div><div class="delta">won-drawn-lost</div></div>
+      <div class="tile"><div class="label">Goals</div><div class="big num hsm">${tot.gf}–${tot.ga}</div><div class="delta">${tot.gf - tot.ga >= 0 ? '+' : ''}${tot.gf - tot.ga} difference</div></div>
+      <div class="tile"><div class="label">Win rate</div><div class="big num">${pct(tot.w / tot.n)}</div><div class="delta">whole season</div></div>
+    </div>` : '';
+  const club = `<section class="card pad rise"><div class="card-head"><h2>FC 27 season</h2><span class="muted small">as Madras FC</span></div>
+      ${tiles}
+      <div class="table-wrap"><table class="htab"><thead><tr><th>Period</th><th>GP</th><th>W-D-L</th><th>Goals</th><th>Win</th></tr></thead><tbody>
+      ${row('Before', cs.before, `up to ${since}`)}${row('Tracked', cs.tracked, `since ${since}`)}${row('Season', tot, 'EA totals')}
+      </tbody></table></div>
+      <p class="note">EA keeps only the last 10 games, so games before ${since} survive as totals only: no dates, opponents or scores.</p></section>`;
+
+  const ps = H.playerSplit(D.members, D.matches);
+  const sp = h.split;
+  const pick = (r) => (sp === 'before' ? r.before : sp === 'tracked' ? r.tracked : r.total);
+  const prow = ps.map((r) => {
+    const v = pick(r);
+    if (!v) return `<tr class="dnp"><td>${plink(r.name)}</td><td colspan="5" style="text-align:left">${r.left ? 'left the club — tracked games only' : '–'}</td></tr>`;
+    if (!v.gp) return `<tr class="dnp"><td>${plink(r.name)}</td><td colspan="5" style="text-align:left">no games in this period</td></tr>`;
+    const approx = sp === 'before' ? '<span class="k">≈</span>' : '';
+    return `<tr${r.name === state.me ? ' class="me"' : ''}><td>${plink(r.name)}</td><td class="num">${v.gp}</td><td class="num">${v.g}</td><td class="num">${v.a}</td><td class="num">${approx}${fx(v.rating, 1)}</td><td class="num">${v.mom}</td></tr>`;
+  }).join('');
+  const players = `<section class="card pad rise"><div class="card-head"><h2>Players</h2></div>
+      <div class="segs">${hseg('hsplit', 'before', `Before ${since}`, sp)}${hseg('hsplit', 'tracked', 'Tracked', sp)}${hseg('hsplit', 'total', 'Whole season', sp)}</div>
+      <div class="table-wrap"><table><thead><tr><th>Player</th><th>GP</th><th>G</th><th>A</th><th>Rating</th><th>MOTM</th></tr></thead><tbody>${prow}</tbody></table></div>
+      <p class="note">“Before” = EA’s career totals minus tracked games. Counts are exact; ≈ ratings are worked back from EA’s rounded average.</p></section>`;
+
+  const months = H.byMonth(D.matches, TZ);
+  const monthsHTML = `<section class="card pad rise"><div class="card-head"><h2>By month</h2><span class="muted small">tracked games</span></div>
+      <ul class="list">${months.map((r) => `<li class="block"><div class="row-between"><span><b>${esc(r.label)}</b></span><span class="v num">${pct(r.winPct)} wins</span></div><div class="k num">${r.n} games · ${recLine(r)} · ${r.gf}–${r.ga}</div><div class="bar" aria-hidden="true"><i class="grow" style="width:${Math.round((r.winPct || 0) * 100)}%"></i></div></li>`).join('')}</ul></section>`;
+
+  const names = [...new Set(D.matches.flatMap((m) => m.players.filter((p) => p.sec > 0).map((p) => p.name)))].sort((a, b) => a.localeCompare(b));
+  const filters = `<section class="card pad rise"><div class="card-head"><h2>All tracked matches</h2></div>
+      <div class="segs">${hseg('htype', 'all', 'All', h.type)}${hseg('htype', 'league', 'League', h.type)}${hseg('htype', 'playoff', 'Playoff', h.type)}</div>
+      <div class="segs">${hseg('hres', 'all', 'Any result', h.result)}${hseg('hres', 'W', 'Wins', h.result)}${hseg('hres', 'D', 'Draws', h.result)}${hseg('hres', 'L', 'Losses', h.result)}</div>
+      <div class="hfil"><select id="h-player" aria-label="Played in by"><option value="">Any player</option>${names.map((n) => `<option value="${esc(n)}"${n === h.player ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <input id="h-opp" type="search" placeholder="Opponent" aria-label="Search opponent" value="${esc(h.opp)}" autocomplete="off"></div>
+      <div id="h-list">${historyListHTML()}</div></section>`;
+  return `${head}${club}${players}${monthsHTML}${filters}${footerHTML()}`;
+}
+
+function historyListHTML() {
+  const h = state.hist;
+  const list = H.filterMatches(D.matches, h);
+  if (!list.length) return '<p class="empty">No matches match these filters.</p>';
+  const r = { n: list.length, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+  for (const m of list) { r[m.result.toLowerCase()]++; r.gf += m.gf; r.ga += m.ga; }
+  const more = list.length > h.limit ? `<button type="button" class="chip-btn press hmore" data-hmore="1">Show ${Math.min(30, list.length - h.limit)} more</button>` : '';
+  return `<p class="k num hsum">${r.n} match${r.n === 1 ? '' : 'es'} · ${recLine(r)} · ${r.gf}–${r.ga}</p>${list.slice(0, h.limit).map(matchRow).join('')}${more}`;
+}
+
+function oldSeasonHTML(id) {
+  const game = id === 'fc26' ? 'FC 26' : 'FC 25';
+  const s = (D.seasons || []).find((x) => x.game === game);
+  if (!s) {
+    return `<section class="card pad rise"><div class="card-head"><h2>${game} · Champions CT</h2></div>
+      <p class="empty">Not imported yet.</p>
+      <p class="note">EA doesn’t keep matches from earlier games, so ${game} can show each player’s season totals only: games, goals, assists, average rating, man of the match, pass and tackle rates, clean sheets.</p></section>`;
+  }
+  const rows = [...s.players].sort((a, b) => (b.gp ?? 0) - (a.gp ?? 0)).map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${p.gp ?? '–'}</td><td class="num">${p.g ?? '–'}</td><td class="num">${p.a ?? '–'}</td><td class="num">${fx(p.rating, 1)}</td><td class="num">${p.mom ?? '–'}</td><td class="num">${p.winPct != null ? Math.round(p.winPct) + '%' : '–'}</td><td class="num">${p.passPct != null ? Math.round(p.passPct) + '%' : '–'}</td></tr>`).join('');
+  const c = s.club;
+  return `<section class="card pad rise"><div class="card-head"><h2>${game} · ${esc(s.club?.name || 'Champions CT')}</h2>${s.source ? `<span class="muted small">${esc(s.source)}</span>` : ''}</div>
+    ${c?.games ? `<div class="tiles"><div class="tile"><div class="label">Games</div><div class="big">${countNum(c.games)}</div></div>${c.w != null ? `<div class="tile"><div class="label">Record</div><div class="big num">${c.w}-${c.d}-${c.l}</div></div>` : ''}</div>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Player</th><th>GP</th><th>G</th><th>A</th><th>Rating</th><th>MOTM</th><th>Win %</th><th>Pass %</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">Season totals only — EA doesn’t keep match-by-match data from earlier games.</p></section>`;
+}
+
 /* ---------------- router + render ---------------- */
 // The URL hash is the route on the real site. Inside embedded previews the hash can be unreliable,
 // so in-app navigation also keeps the route in memory and never depends on a hashchange event.
@@ -929,7 +1210,7 @@ let memRoute = null;
 function route() {
   const h = memRoute ?? decodeURIComponent(location.hash.replace(/^#/, ''));
   if (h.startsWith('p=')) return { tab: 'profile', who: h.slice(2) };
-  if (['matches', 'squad', 'analytics', 'profile'].includes(h)) return { tab: h };
+  if (['matches', 'squad', 'analytics', 'history', 'profile'].includes(h)) return { tab: h };
   return { tab: 'home' };
 }
 
@@ -956,6 +1237,7 @@ function render() {
   else if (r.tab === 'matches') view.innerHTML = viewMatches();
   else if (r.tab === 'squad') view.innerHTML = viewSquad();
   else if (r.tab === 'analytics') view.innerHTML = viewAnalytics();
+  else if (r.tab === 'history') view.innerHTML = viewHistory();
   else if (r.who) view.innerHTML = viewProfile(r.who);
   else view.innerHTML = state.me ? viewProfile(state.me) : viewWhoami();
   document.querySelectorAll('.tab').forEach((a) => a.setAttribute('aria-current', a.dataset.tab === r.tab ? 'page' : 'false'));
@@ -1008,6 +1290,31 @@ document.addEventListener('click', (e) => {
   }
   const xb = el('[data-x]');
   if (xb) { expAction(xb); return; }
+  const hs = el('[data-hs],[data-hsplit],[data-htype],[data-hres],[data-hmore]');
+  if (hs) {
+    const h = state.hist, d = hs.dataset;
+    if (d.hs) h.season = d.hs;
+    if (d.hsplit) h.split = d.hsplit;
+    if (d.htype) { h.type = d.htype; h.limit = 30; }
+    if (d.hres) { h.result = d.hres; h.limit = 30; }
+    if (d.hmore) { h.limit += 30; }
+    render(); return;
+  }
+  const lu = el('[data-lu]');
+  if (lu) {
+    const n = lu.dataset.lu, cur = state.lineup[n];
+    if (!cur) state.lineup[n] = 'forward'; else if (cur === 'forward') state.lineup[n] = 'midfielder'; else delete state.lineup[n];
+    render(); return;
+  }
+  if (el('[data-lu-reset]')) { state.lineup = null; render(); return; }
+  if (el('[data-lu-clear]')) { state.lineup = {}; render(); return; }
+  const og = el('[data-ogap]');
+  if (og) { state.oppGap = Number(og.dataset.ogap); render(); return; }
+  if (el('[data-pall]')) { state.pairAll = !state.pairAll; render(); return; }
+  const ps = el('[data-psort]');
+  if (ps) { state.pairSort = ps.dataset.psort; render(); return; }
+  const scp = el('[data-scout]');
+  if (scp) { state.scout = scp.dataset.scout; render(); $('sc-dna')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); return; }
   const an = el('[data-an]');
   if (an) { state.anView = an.dataset.an; go('analytics'); return; }
   const fm = el('[data-fm]');
@@ -1029,6 +1336,8 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'week-pick') { state.week = e.target.value; render(); }
   if (e.target.id === 'cmp-a') { state.cmp.a = e.target.value; render(); }
   if (e.target.id === 'cmp-b') { state.cmp.b = e.target.value; render(); }
+  if (e.target.id === 'sc-player') { state.scout = e.target.value; render(); }
+  if (e.target.id === 'h-player') { state.hist.player = e.target.value; state.hist.limit = 30; render(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 window.addEventListener('hashchange', () => {
@@ -1042,7 +1351,7 @@ window.addEventListener('hashchange', () => {
 async function loadData(fresh) {
   NOW = Date.now();
   bust = fresh ? NOW : Math.floor(NOW / 300000);
-  const [matches, members, club, status, snapIndex, players, events, expFile] = await Promise.all([
+  const [matches, members, club, status, snapIndex, players, events, expFile, histFile] = await Promise.all([
     getJSON(BASE + 'matches.json'),
     getJSON(BASE + 'members.json', []),
     getJSON(BASE + 'club.json', null),
@@ -1051,9 +1360,10 @@ async function loadData(fresh) {
     getJSON(PLAYERS_URL, {}),
     getJSON(BASE + 'events.json', {}),
     getJSON(EXP_URL, null),
+    getJSON(HIST_URL, null),
   ]);
   const picks = Object.fromEntries(Object.entries(players || {}).map(([n, v]) => [n, clubId(v)]).filter(([n, v]) => !n.startsWith('_') && v));
-  const d = { matches, members, club, status, events: events || {}, byWeek: S.groupByWeek(matches, TZ), exps: X.parseFile(expFile), fetchedAt: NOW };
+  const d = { matches, members, club, status, events: events || {}, byWeek: S.groupByWeek(matches, TZ), exps: X.parseFile(expFile), seasons: H.parseSeasons(histFile), fetchedAt: NOW };
   if (!DEMO && store.get('gh')) { // editors read straight from GitHub so they never see a 5-minute-old copy
     try { const cur = await X.loadExperiments(ghOpts()); d.exps = { list: cur.list, error: cur.error }; } catch { /* fall back to the public copy */ }
   }
@@ -1134,4 +1444,5 @@ document.addEventListener('scroll', (e) => {
 }, true);
 
 // clear a stale form message as soon as the editor types again
-document.addEventListener('input', (e) => { if (e.target.closest?.('.sheet') && $('x-msg')) $('x-msg').textContent = ''; });
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'h-opp') { state.hist.opp = e.target.value; state.hist.limit = 30; const box = $('h-list'); if (box) box.innerHTML = historyListHTML(); return; } if (e.target.closest?.('.sheet') && $('x-msg')) $('x-msg').textContent = ''; });
