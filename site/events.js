@@ -44,21 +44,14 @@ const DEFS = {
   goals:             { src: 'ea', f: (e, p) => p.g },
   assists:           { src: 'ea', f: (e, p) => p.a },
   shots:             { src: 'ea', f: (e, p) => p.sh },
-  shotsOnTarget:     { src: 'unverified', f: (e) => e[217] || 0 },
   shotsInBox:        { src: 'decoded', f: (e) => (e[13] || 0) + (e[14] || 0) },
   throughBallAssists:{ src: 'decoded', f: (e) => e[118] || 0 },
   mom:               { src: 'ea', f: (e, p) => p.mom },
   // dribbling + possession
-  dribblesCompleted: { src: 'decoded', f: (e) => e[174] || 0 },
+  dribblesCompleted: { src: 'verified', f: (e) => e[174] || 0 },
   beatNoSkill:       { src: 'decoded', f: (e) => Math.max(0, (e[112] || 0) - (e[38] || 0)) },
   beatSkill:         { src: 'decoded', f: (e) => e[38] || 0 },
   foulsWon:          { src: 'decoded', f: (e) => e[4] || 0 },
-  possLostDef:       { src: 'unverified', f: (e) => e[105] || 0 },
-  possLostMid:       { src: 'unverified', f: (e) => e[106] || 0 },
-  possLostAtt:       { src: 'unverified', f: (e) => e[107] || 0 },
-  possWonDef:        { src: 'unverified', f: (e) => e[108] || 0 },
-  possWonMid:        { src: 'unverified', f: (e) => e[109] || 0 },
-  possWonAtt:        { src: 'unverified', f: (e) => e[110] || 0 },
   // defending
   tacklesWon:        { src: 'ea', f: (e, p) => p.tm },
   tacklesAttempted:  { src: 'ea', f: (e, p) => p.ta },
@@ -106,8 +99,6 @@ function derive(r) {
   const n90 = r.sec / FULL_MATCH_SECONDS;
   const p90 = (v) => (n90 > 0 ? v / n90 : null);
   const knownDir = r.fwdCompleted + r.backCompleted + r.sideCompleted;
-  const possLost = r.possLostDef + r.possLostMid + r.possLostAtt;
-  const possWon = r.possWonDef + r.possWonMid + r.possWonAtt;
   return {
     ...r,
     mins: Math.round(r.sec / 60),
@@ -123,7 +114,6 @@ function derive(r) {
     longPct: ratio(r.longCompleted, r.longCompleted + r.longFailed),
     throughPer90: p90(r.throughBalls),
     // attacking
-    shotAcc: ratio(r.shotsOnTarget, r.shots),
     conversion: ratio(r.goals, r.shots),
     inBoxShare: ratio(r.shotsInBox, r.shots),
     gaPer90: p90(r.goals + r.assists),
@@ -132,10 +122,6 @@ function derive(r) {
     // dribbling + possession
     dribblesPer90: p90(r.dribblesCompleted),
     beatTotal: r.beatNoSkill + r.beatSkill,
-    possLost,
-    possWon,
-    possLostPer90: p90(possLost),
-    possWonPer90: p90(possWon),
     // defending
     tacklePct: ratio(r.tacklesWon, r.tacklesAttempted),
     interceptionsPer90: p90(r.interceptions),
@@ -149,13 +135,13 @@ export const SOURCE = {
   ...Object.fromEntries(Object.entries(DEFS).map(([k, d]) => [k, d.src])),
   passPct: 'ea', passesPer90: 'ea', conversion: 'ea', gaPer90: 'ea', goalsPer90: 'ea', shotsPer90: 'ea', tacklePct: 'ea',
   fwdShare: 'decoded', backShare: 'decoded', sideShare: 'decoded', fwdPct: 'decoded', fwdPer90: 'decoded', longPct: 'decoded',
-  throughPer90: 'decoded', inBoxShare: 'decoded', dribblesPer90: 'decoded', beatTotal: 'decoded',
+  throughPer90: 'decoded', inBoxShare: 'decoded', dribblesPer90: 'verified', beatTotal: 'decoded',
   interceptionsPer90: 'decoded', defActionsPer90: 'decoded', inPositionPct: 'decoded',
-  shotAcc: 'unverified', possLost: 'unverified', possWon: 'unverified', possLostPer90: 'unverified', possWonPer90: 'unverified',
 };
 
 export const SOURCE_INFO = {
   ea: { label: 'EA', text: 'EA’s own named stat, straight from the API.' },
+  verified: { label: 'Checked', text: 'From EA’s hidden event codes, and checked against the in-game Player Performance screen: it matched every screen we compared.' },
   decoded: { label: 'Decoded', text: 'From EA’s hidden event codes, using community research mappings. Consistent with our own matches, but not labelled by EA.' },
   unverified: { label: 'Unverified', text: 'Decoded from hidden event codes, but it didn’t match the in-game Player Performance screen we checked. Treat as approximate until confirmed.' },
 };
@@ -174,8 +160,6 @@ export const EXPLAIN = {
   firstTime: ['First-time passes', 'Passes played first time, without controlling the ball.'],
   secondAssists: ['Second assists', 'The pass before the assist.'],
   crossesCompleted: ['Crosses', 'Completed crosses, including set pieces.'],
-  shotsOnTarget: ['Shots on target', 'Shots on target. Blocked shots can be counted here too, which may be why it didn’t match the in-game screen.'],
-  shotAcc: ['Shot accuracy', 'Shots on target ÷ shots.'],
   conversion: ['Conversion', 'Goals ÷ shots. How clinical a player is.'],
   inBoxShare: ['Shots from the box', 'Share of shots taken from inside the penalty area.'],
   gaPer90: ['G+A per 90', 'Goals plus assists per full match.'],
@@ -186,10 +170,6 @@ export const EXPLAIN = {
   beatTotal: ['Players beaten', 'Opponents beaten on the ball, with or without a skill move.'],
   beatSkill: ['Beaten with skill moves', 'Opponents beaten using a skill move.'],
   foulsWon: ['Fouls won', 'Times this player was fouled.'],
-  possLost: ['Possession lost', 'Times the ball was lost, split by pitch third (defensive / middle / attacking). Didn’t match the in-game screen we checked.'],
-  possLostPer90: ['Possession lost per 90', 'Possession lost per full match. Lower is better.'],
-  possWon: ['Possession won', 'Times the ball was won back, split by pitch third. Didn’t match the in-game screen we checked.'],
-  possWonPer90: ['Possession won per 90', 'Possession won per full match.'],
   tacklePct: ['Tackle success', 'Tackles won ÷ tackles attempted.'],
   standingWon: ['Standing tackles won', 'Tackles won while staying on your feet.'],
   slidingWon: ['Sliding tackles won', 'Tackles won with a slide.'],
@@ -201,3 +181,31 @@ export const EXPLAIN = {
   foulsConceded: ['Fouls conceded', 'Fouls committed.'],
   inPositionPct: ['Positioning', 'Share of EA’s positioning feedback that was positive (“in position”) vs “out of position”.'],
 };
+
+/**
+ * Disconnected players: EA blanks their goals, assists, shots, passes and tackles but keeps the event codes.
+ * Rebuild them from the codes. Goals (214), assists (11) and shots (217+218) matched EA on every normal row;
+ * passes (215, 215+216) match or are 1–2 low, so they're flagged as estimates. Tackles stay blank: the codes give
+ * tackles won but not attempts, and adding one without the other would skew tackle success.
+ * Mutates the player rows in place and marks each filled row with p.est = [keys]. Returns how many rows were filled.
+ */
+export function fillDisconnects(matches, events) {
+  let n = 0;
+  for (const m of matches) {
+    const byName = events?.[m.id];
+    if (!byName) continue;
+    for (const p of m.players) {
+      if (!(p.sec > 0) || p.pa || p.pm || p.sh || p.ta || p.est) continue;
+      const raw = byName[p.name];
+      if (!raw) continue;
+      const e = parseCodes(raw);
+      const filled = { g: e[214] || 0, a: e[11] || 0, sh: (e[217] || 0) + (e[218] || 0), pm: e[215] || 0, pa: (e[215] || 0) + (e[216] || 0) };
+      if (!Object.values(filled).some(Boolean)) continue;
+      Object.assign(p, filled);
+      p.est = ['pm', 'pa'];
+      p.rebuilt = true;
+      n++;
+    }
+  }
+  return n;
+}

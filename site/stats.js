@@ -247,23 +247,50 @@ export function playerProfile(matches, members, name) {
 }
 
 /** Plain-text weekly recap for pasting into a group chat. */
-export function weeklyRecap(weekMatches, { clubName = 'Madras FC', weekLabel = 'This week', prevMatches = [] } = {}) {
-  if (!weekMatches.length) return `${clubName} — ${weekLabel}\nNo matches played.`;
-  const s = summarize(weekMatches);
-  const awards = weeklyAwards(weekMatches, prevMatches);
-  const lines = [];
-  lines.push(`⚽ ${clubName} — ${weekLabel}`);
-  lines.push(`${s.w}W ${s.d}D ${s.l}L · ${s.gf}-${s.ga} · ${Math.round((s.winPct || 0) * 100)}% win rate`);
-  const chrono = [...weekMatches].sort((a, b) => a.ts - b.ts);
-  lines.push('');
-  for (const m of chrono) {
-    const icon = m.result === 'W' ? '✅' : m.result === 'L' ? '❌' : '➖';
-    lines.push(`${icon} ${m.gf}-${m.ga} ${m.opp.name}${m.dnf === 'them' ? ' (forfeit)' : ''}`);
-  }
-  if (awards.length) {
+export const RECAP_LIST_MAX = 8; // more matches than this → a compact form line + highlights instead of every result
+
+/**
+ * Group-chat recap for a week. extras (all optional, worked out by the page):
+ *   bestPair { a, b, n, w, d, l } · events [{ comp, w, d, l }] · experiment { name, w, d, l, n }
+ */
+export function weeklyRecap(weekMatches, { clubName = 'Madras FC', weekLabel = 'This week', prevMatches = [], bestPair = null, events = [], experiment = null } = {}) {
+  if (!weekMatches.length && !events.length) return `${clubName} — ${weekLabel}\nNo matches played.`;
+  const lines = [`⚽ ${clubName} — ${weekLabel}`];
+  if (weekMatches.length) {
+    const s = summarize(weekMatches);
+    lines.push(`League: ${s.w}W ${s.d}D ${s.l}L · ${s.gf}-${s.ga} · ${Math.round((s.winPct || 0) * 100)}% wins`);
+    if (prevMatches.length) {
+      const p = summarize(prevMatches);
+      const diff = Math.round(((s.winPct || 0) - (p.winPct || 0)) * 100);
+      lines.push(`Week before: ${p.w}W ${p.d}D ${p.l}L (${Math.round((p.winPct || 0) * 100)}%) · ${diff > 0 ? `▲ ${diff}` : diff < 0 ? `▼ ${-diff}` : '±0'} pts`);
+    }
+    const chrono = [...weekMatches].sort((a, b) => a.ts - b.ts);
+    const icon = (m) => (m.result === 'W' ? '✅' : m.result === 'L' ? '❌' : '➖');
     lines.push('');
-    lines.push('🏆 ' + awards.map((a) => `${a.title}: ${a.names.join(' & ')} (${a.value})`).join('\n🏆 '));
+    if (chrono.length <= RECAP_LIST_MAX) {
+      for (const m of chrono) lines.push(`${icon(m)} ${m.gf}-${m.ga} ${m.opp.name}${m.dnf === 'them' ? ' (forfeit)' : ''}`);
+    } else {
+      for (let i = 0; i < chrono.length; i += 10) lines.push(chrono.slice(i, i + 10).map(icon).join(''));
+      const played = chrono.filter((m) => !m.dnf);
+      const big = [...played].sort((a, b) => (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf)[0];
+      const bad = [...played].sort((a, b) => (a.gf - a.ga) - (b.gf - b.ga) || b.ga - a.ga)[0];
+      let run = 0, best = 0;
+      for (const m of chrono) { run = m.result === 'W' ? run + 1 : 0; best = Math.max(best, run); }
+      if (big && big.gf > big.ga) lines.push(`💥 Biggest win: ${big.gf}-${big.ga} vs ${big.opp.name}`);
+      if (bad && bad.ga > bad.gf) lines.push(`😬 Heaviest loss: ${bad.gf}-${bad.ga} vs ${bad.opp.name}`);
+      if (best >= 3) lines.push(`🔥 Best run: ${best} wins in a row`);
+    }
+    const awards = weeklyAwards(weekMatches, prevMatches);
+    if (awards.length) {
+      lines.push('');
+      lines.push('🏆 ' + awards.map((a) => `${a.title}: ${a.names.join(' & ')} (${a.value})`).join('\n🏆 '));
+    }
   }
+  const extra = [];
+  if (bestPair) extra.push(`🤝 Best pair: ${bestPair.a} + ${bestPair.b} (${bestPair.w}W ${bestPair.d}D ${bestPair.l}L in ${bestPair.n} together)`);
+  for (const e of events) extra.push(`🎟️ ${e.comp}: ${e.w}W ${e.d}D ${e.l}L`);
+  if (experiment) extra.push(`🧪 Experiment “${experiment.name}”: ${experiment.w}W ${experiment.d}D ${experiment.l}L this week`);
+  if (extra.length) lines.push('', ...extra);
   return lines.join('\n');
 }
 

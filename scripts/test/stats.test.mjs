@@ -89,7 +89,8 @@ test('weekly recap text has results and awards', async () => {
   assert.match(txt, /Madras FC/);
   assert.match(txt, /\d+W \d+D \d+L/);
   assert.match(txt, /Golden Boot: naveenboltz/);
-  assert.match(txt, /church soccer \(forfeit\)/);
+  // short weeks list every result (forfeits marked); busy weeks show a form line instead
+  if (matches.length <= 8) assert.match(txt, /church soccer \(forfeit\)/); else assert.match(txt, /[✅❌➖]{5,}/);
 });
 
 test('EA division numbers map to the in-game division', async () => {
@@ -99,4 +100,20 @@ test('EA division numbers map to the in-game division', async () => {
   assert.equal(divisionLabel(1), 'Elite Division');
   assert.equal(divisionLabel(0), null);
   assert.equal(divisionLabel(undefined), null);
+});
+
+test('weekly recap: busy weeks get a compact form line and highlights, plus extras', async () => {
+  const { weeklyRecap } = await import('../../site/stats.js');
+  const mk = (i, gf, ga) => ({ id: String(i), ts: 1795000000 + i * 3600, gf, ga, result: gf > ga ? 'W' : gf < ga ? 'L' : 'D', opp: { name: `Opp${i}` }, players: [{ name: 'a', sec: 5400, g: gf, a: 0, sh: 3, pm: 20, pa: 25, tm: 1, ta: 2, rt: 7.5, mom: 0 }] });
+  const week = [mk(1, 3, 0), mk(2, 2, 1), mk(3, 4, 1), mk(4, 0, 5), mk(5, 1, 1), mk(6, 2, 0), mk(7, 1, 2), mk(8, 6, 0), mk(9, 2, 3), mk(10, 1, 0)];
+  const txt = weeklyRecap(week, { prevMatches: week.slice(0, 4), bestPair: { a: 'x', b: 'y', n: 4, w: 3, d: 1, l: 0 }, events: [{ comp: 'Cup', w: 1, d: 0, l: 1 }], experiment: { name: 'High press', w: 2, d: 0, l: 1, n: 3 } });
+  assert.doesNotMatch(txt, /Opp1\b(?! )/); // results not listed one by one…
+  assert.match(txt, /✅✅✅❌➖/); // …a form line instead
+  assert.match(txt, /Biggest win: 6-0 vs Opp8/);
+  assert.match(txt, /Heaviest loss: 0-5 vs Opp4/);
+  assert.match(txt, /Best run: 3 wins in a row/);
+  assert.match(txt, /Week before:/);
+  assert.match(txt, /Best pair: x \+ y/);
+  assert.match(txt, /Cup: 1W 0D 1L/);
+  assert.match(txt, /High press/);
 });

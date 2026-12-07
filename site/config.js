@@ -9,6 +9,8 @@ window.MFC_CONFIG = {
   experimentsUrl: 'https://raw.githubusercontent.com/akshKN/madras-fc-stats/main/experiments.json',
   repo: 'akshKN/madras-fc-stats',
   experimentsPath: 'experiments.json',
+  eventLogUrl: 'https://raw.githubusercontent.com/akshKN/madras-fc-stats/main/event-matches.json',
+  eventLogPath: 'event-matches.json',
   timeZone: 'America/Chicago',
   clubName: 'Madras FC',
   pollEveryHours: 2,

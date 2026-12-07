@@ -5,6 +5,7 @@ import * as A from './analytics.js';
 import * as X from './experiments.js';
 import * as H from './history.js';
 import * as SC from './scouting.js';
+import * as EV from './eventlog.js';
 
 const cfg = window.MFC_CONFIG || {};
 const TZ = cfg.timeZone || 'America/Chicago';
@@ -15,6 +16,8 @@ const EXP_URL = qs.get('experiments') || cfg.experimentsUrl || './experiments.js
 const HIST_URL = qs.get('history') || cfg.historyUrl || './history.json';
 const REPO = cfg.repo || 'akshKN/madras-fc-stats';
 const EXP_PATH = cfg.experimentsPath || 'experiments.json';
+const EVLOG_PATH = cfg.eventLogPath || 'event-matches.json';
+const EVLOG_URL = qs.get('eventlog') || cfg.eventLogUrl || './event-matches.json';
 const DEMO = !!cfg.demoEditor; // offline preview: edits stay in memory
 let NOW = Date.now();
 // Normal loads share a 5-minute cache key (GitHub's file server caches each URL for about 5 minutes anyway).
@@ -249,7 +252,7 @@ function footerHTML() {
   const first = D.matches.length ? D.matches[D.matches.length - 1].ts * 1000 : null;
   return `<footer class="foot">
     ${st?.lastSuccess ? `<div>Updated ${esc(ago(st.lastSuccess))}${st.lastNewMatch ? ` · last new match found ${esc(ago(st.lastNewMatch))}` : ''}</div>` : ''}
-    <div>Checked ${esc(ago(D.fetchedAt || NOW))} · <button type="button" class="linkish" data-refresh>Refresh now</button></div>
+    <div>Checked ${esc(ago(D.fetchedAt || NOW))} · <button type="button" class="linkish" data-refresh>Refresh now</button>${isEditor() ? ` · <button type="button" class="linkish" data-fetch>Fetch new games from EA</button>` : ''}</div>
     ${first ? `<div>Tracking league matches since ${esc(dateFmt.format(first))}.</div>` : ''}
     <div>Data from EA’s unofficial Pro Clubs endpoints. Not affiliated with or endorsed by EA.</div></footer>`;
 }
@@ -402,7 +405,8 @@ function viewMatches() {
   rec.push(['Longest unbeaten run', `${r.unbeaten.best}`, `current: ${r.unbeaten.current}`]);
   const h2h = S.headToHead(D.matches).slice(0, 8);
 
-  return `<div class="page-title rise"><h1>Matches</h1><p class="muted">${D.matches.length} league matches tracked</p></div>
+  return `<div class="page-title rise"><h1>Matches</h1><p class="muted">${D.matches.length} league matches tracked</p>
+      ${isEditor() ? '<button type="button" class="chip-btn press fetchbtn" data-fetch>Fetch new games from EA</button>' : ''}</div>
     <section class="card pad rise chart-card" style="animation-delay:60ms"><div class="card-head"><h2>Recent matches</h2><span class="muted small">goals per game</span></div>
       <div class="legend"><span><span class="swatch" style="background:var(--scored)"></span>Scored</span><span><span class="swatch" style="background:var(--conceded)"></span>Conceded</span><span class="muted">Tap a match</span></div>
       ${recent.length ? barChart(recent) : '<p class="empty">No matches yet.</p>'}</section>
@@ -425,9 +429,9 @@ function matchRow(m) {
     <span class="tr num">${tr ? tr.toFixed(1) : '–'}<span class="when">rating</span></span></summary>
     <div class="detail"><div class="table-wrap"><table><thead><tr><th>Player</th><th>Rating</th><th>G</th><th>A</th><th>Shots</th><th>Passes</th><th>Tackles</th><th>Mins</th></tr></thead><tbody>
     ${ps.map((p) => p.sec > 0
-      ? `<tr><td>${plink(p.name)}${p.mom ? ' <span class="star" title="Man of the match">★</span>' : ''}<span class="pos">${esc((p.pos || '').slice(0, 3).toUpperCase())}</span></td><td class="num">${p.rt.toFixed(1)}</td><td class="num">${p.g}</td><td class="num">${p.a}</td><td class="num">${p.sh}</td><td class="num">${p.pm}/${p.pa}</td><td class="num">${p.tm}/${p.ta}</td><td class="num">${Math.round(p.sec / 60)}</td></tr>`
+      ? `<tr><td>${plink(p.name)}${p.mom ? ' <span class="star" title="Man of the match">★</span>' : ''}<span class="pos">${esc((p.pos || '').slice(0, 3).toUpperCase())}</span></td><td class="num">${p.rt.toFixed(1)}</td><td class="num">${p.g}</td><td class="num">${p.a}</td><td class="num">${p.sh}</td><td class="num">${p.rebuilt ? '~' : ''}${p.pm}/${p.pa}</td><td class="num">${p.rebuilt ? '–' : `${p.tm}/${p.ta}`}</td><td class="num">${Math.round(p.sec / 60)}</td></tr>`
       : `<tr class="dnp"><td>${plink(p.name)}</td><td colspan="7" style="text-align:left">didn’t get on the pitch</td></tr>`).join('')}
-    </tbody></table></div></div></details>`;
+    </tbody></table></div>${ps.some((p) => p.rebuilt) ? '<p class="note">~ Disconnected player: EA left their row blank, so goals, assists and shots were rebuilt from the match’s event codes, and passes estimated (may be 1–2 low). Tackles aren’t recoverable.</p>' : ''}</div></details>`;
 }
 
 /* ---------------- SQUAD ---------------- */
@@ -435,13 +439,13 @@ function matchRow(m) {
 const VIEWS = {
   tracked: { label: 'Overview', sort: 'rating', cols: [['apps', 'Apps'], ['g', 'G'], ['a', 'A'], ['gaPerGame', 'G+A/gm', 'f2'], ['rating', 'Rating', 'f2'], ['passPct', 'Pass %', 'pct'], ['tacklePct', 'Tackle %', 'pct'], ['sh', 'Shots'], ['mom', 'MOTM'], ['winPct', 'Win %', 'pct']] },
   passing: { label: 'Passing', sort: 'fwdPer90', adv: true, cols: [['apps', 'Apps'], ['passesPer90', 'Cmp/90', 'f1'], ['passPct', 'Pass %', 'pct'], ['fwdShare', 'Fwd share', 'pct'], ['fwdPct', 'Fwd acc', 'pct'], ['fwdPer90', 'Fwd/90', 'f1'], ['throughBalls', 'Through balls'], ['throughPer90', 'TB/90', 'f1'], ['longPct', 'Long acc', 'pct'], ['switches', 'Switches'], ['secondAssists', '2nd ast']] },
-  attack: { label: 'Attack', sort: 'gaPer90', adv: true, cols: [['apps', 'Apps'], ['goals', 'G'], ['assists', 'A'], ['gaPer90', 'G+A/90', 'f2'], ['shots', 'Shots'], ['shotsPer90', 'Shots/90', 'f1'], ['conversion', 'Conversion', 'pct'], ['shotsOnTarget', 'On target'], ['shotAcc', 'Shot acc', 'pct'], ['inBoxShare', 'In box', 'pct'], ['throughBallAssists', 'TB ast']] },
-  possession: { label: 'Possession', sort: 'dribblesPer90', adv: true, cols: [['apps', 'Apps'], ['dribblesCompleted', 'Dribbles'], ['dribblesPer90', 'Drib/90', 'f1'], ['beatTotal', 'Beaten'], ['beatSkill', 'Skill beat'], ['foulsWon', 'Fouls won'], ['possLostPer90', 'Lost/90', 'f1'], ['possLostDef', 'Lost D'], ['possLostMid', 'Lost M'], ['possLostAtt', 'Lost A'], ['possWonPer90', 'Won/90', 'f1']] },
+  attack: { label: 'Attack', sort: 'gaPer90', adv: true, cols: [['apps', 'Apps'], ['goals', 'G'], ['assists', 'A'], ['gaPer90', 'G+A/90', 'f2'], ['shots', 'Shots'], ['shotsPer90', 'Shots/90', 'f1'], ['conversion', 'Conversion', 'pct'], ['inBoxShare', 'In box', 'pct'], ['throughBallAssists', 'TB ast']] },
+  possession: { label: 'Dribbling', sort: 'dribblesPer90', adv: true, cols: [['apps', 'Apps'], ['dribblesCompleted', 'Dribbles'], ['dribblesPer90', 'Drib/90', 'f1'], ['beatTotal', 'Beaten'], ['beatSkill', 'Skill beat'], ['foulsWon', 'Fouls won']] },
   defence: { label: 'Defence', sort: 'defActionsPer90', adv: true, cols: [['apps', 'Apps'], ['tacklesWon', 'Tackles won'], ['tacklePct', 'Tackle %', 'pct'], ['standingWon', 'Standing'], ['slidingWon', 'Sliding'], ['interceptions', 'Interceptions'], ['interceptionsPer90', 'Int/90', 'f1'], ['dispossessed', 'Dispossess'], ['defActionsPer90', 'Won ball/90', 'f1'], ['concededPer90', 'Conceded/90', 'f2'], ['cs', 'Clean sheets'], ['inPositionPct', 'Positioning', 'pct']] },
   career: { label: 'Career', sort: 'ratingAve', cols: [['gamesPlayed', 'GP'], ['goals', 'G'], ['assists', 'A'], ['ratingAve', 'Rating', 'f1'], ['passSuccessRate', 'Pass %', 'rawpct'], ['tackleSuccessRate', 'Tackle %', 'rawpct'], ['shotSuccessRate', 'Shot %', 'rawpct'], ['manOfTheMatch', 'MOTM'], ['winRate', 'Win %', 'rawpct'], ['proOverall', 'OVR']] },
 };
 const srcOf = (view, key) => (VIEWS[view].adv ? E.SOURCE[key] || 'ea' : 'ea');
-const srcMark = (tier) => (tier === 'decoded' ? '<sup class="src-mark d" aria-label="decoded">D</sup>' : tier === 'unverified' ? '<sup class="src-mark u" aria-label="unverified">?</sup>' : '');
+const srcMark = (tier) => (tier === 'verified' ? '' : tier === 'decoded' ? '<sup class="src-mark d" aria-label="decoded">D</sup>' : tier === 'unverified' ? '<sup class="src-mark u" aria-label="unverified">?</sup>' : '');
 const srcTag = (tier) => (tier === 'ea' || !tier ? '' : `<span class="src-tag ${tier}">${E.SOURCE_INFO[tier]?.label || 'EA'}</span>`);
 
 function fmtVal(v, fmt) {
@@ -525,7 +529,7 @@ function viewSquad() {
       ${view !== 'career' ? `<div class="segs">${seg('period', 'all', 'All tracked', state.period)}${seg('period', 'week', 'This week', state.period)}</div>` : ''}
       ${sorted.length ? `<div class="tw"><div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div></div>` : '<p class="empty">No data for this view yet.</p>'}
       <p class="note">${notes[view] || 'Tracked league matches. “/90” = per full match, from actual minutes played.'}${view !== 'career' ? ' Faded rows: fewer than 5 games, listed last.' : ''}</p>
-      ${hasDecoded ? '<p class="note"><sup class="src-mark d">D</sup> decoded from EA’s hidden event codes · <sup class="src-mark u">?</sup> unverified, didn’t match the in-game screen · no mark = EA’s own stat</p>' : ''}
+      ${hasDecoded ? '<p class="note"><sup class="src-mark d">D</sup> decoded from EA’s hidden event codes (not yet checked against the game) · no mark = EA’s own stat, or checked against the in-game screen</p>' : ''}
     </section>
     <section class="card pad rise"><div class="card-head"><h2>Best duos</h2><span class="muted small">3+ games together</span></div>
       ${duos.length ? `<ul class="list">${duos.map((d) => `<li class="block"><div class="row-between"><span>${plink(d.a)} + ${plink(d.b)}</span><span class="v num">${pct(d.winPct)}</span></div><div class="k num">${d.n} games · ${d.w}W ${d.d}D ${d.l}L · ${d.gf}–${d.ga}</div><div class="bar" aria-hidden="true"><i class="grow" style="width:${Math.round(d.winPct * 100)}%"></i></div></li>`).join('')}</ul>` : '<p class="empty">Needs a few more games together.</p>'}</section>
@@ -568,6 +572,7 @@ function viewAnalytics() {
       <table class="cmp"><tbody>${rows}</tbody></table>
       ${warn}<p class="note">Highlighted = better. Per-90 stats use actual minutes. Through balls, dribbles, interceptions and conversion are decoded from EA’s hidden event codes.</p></section>
     ${rolesSectionHTML()}
+    ${archetypeSquadHTML()}
     <section class="card pad rise"><div class="card-head"><h2>Results by squad size</h2><span class="muted small">how many of us played</span></div>
       ${hcRows ? `<ul class="list">${hcRows}</ul>` : '<p class="empty">No data yet.</p>'}</section>
     ${oppHTML}
@@ -579,6 +584,11 @@ function viewAnalytics() {
 /* ---------------- experiments ---------------- */
 const isEditor = () => DEMO || !!store.get('gh');
 const ghOpts = () => ({ token: store.get('gh'), repo: REPO, path: EXP_PATH, branch: 'main' });
+const evOpts = () => ({ token: store.get('gh'), repo: REPO, path: EVLOG_PATH, branch: 'main' });
+async function saveEvlog(mutate, message) {
+  if (DEMO) { D.evlog = { list: EV.sortList(mutate(D.evlog.list).map(EV.clean)), error: null }; return; }
+  D.evlog = { list: await X.saveListFile(evOpts(), EV, mutate, message), error: null };
+}
 async function saveExps(mutate, message) {
   if (DEMO) { D.exps = { list: mutate(D.exps.list).map(X.clean), error: null }; return; }
   D.exps = { list: await X.saveExperiments(ghOpts(), mutate, message), error: null };
@@ -660,7 +670,8 @@ function expDeleteSheet(id) {
 function setupSheet() {
   const u = X.tokenUrls();
   return `<div class="sheet-head"><h2>Editor setup</h2><button type="button" class="chip-btn press" data-close>Close</button></div>
-    <div class="sheet-body"><p class="muted small" style="margin-top:0">One-time, about 3 minutes. Only for people who log experiments — everyone else can just read them.</p>
+    <div class="sheet-body"><p class="muted small" style="margin-top:0">One-time, about 3 minutes. Only for editors: people who log experiments or event results, or fetch new games. Everyone else can just read.</p>
+      ${store.get('gh') ? '<p class="note warnnote" style="margin-top:0">Already set up? Tokens made before Dec 7 can’t fetch new games. Make a new one from step 1 (it now includes “Actions”) and paste it below to replace the old one.</p>' : ''}
       <ol class="steps">
         <li><a class="link-accent" href="${u.owner}" target="_blank" rel="noopener">Open GitHub’s token page</a> and sign in. The name, expiry (1 year) and permission are filled in for you.</li>
         <li>Under <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>madras-fc-stats</b>.</li>
@@ -719,6 +730,25 @@ function rolesHTML(name) {
     ${rows.map(block).join('')}
     <p class="note">EA reports the line (forward, midfielder, defender, keeper) for each match, not the exact position.</p></section>`;
 }
+function archetypesHTML(name) {
+  const rows = A.playerArchetypes(D.matches, name);
+  if (!rows.length) return '';
+  const tr = (r) => `<tr class="${r.small ? 'faint' : ''}"><td><b>${esc(r.name)}</b><span class="pos">${esc(r.line.slice(0, 3).toUpperCase())}</span></td><td class="num">${r.apps}</td><td class="num">${pct(r.winPct)}</td><td class="num">${fx(r.rating, 2)}</td><td class="num">${r.g}</td><td class="num">${r.a}</td><td class="num">${fx(r.gaPerGame, 2)}</td><td class="num">${pct(r.passPct)}</td><td class="num">${pct(r.tacklePct)}</td></tr>`;
+  return `<section class="card pad rise"><div class="card-head"><h2>By archetype</h2><span class="muted small">the build they used</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Archetype</th><th>GP</th><th>Win</th><th>Rating</th><th>G</th><th>A</th><th>G+A/gm</th><th>Pass</th><th>Tackle</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>
+    <p class="note">The archetype is the build picked for that match, which can differ from the line they played in (a Marauder can line up in midfield). Faded rows: fewer than 5 games.</p></section>`;
+}
+function archetypeSquadHTML() {
+  const rows = A.squadArchetypes(D.matches);
+  if (!rows.length) return '';
+  const best = rows.filter((r) => !r.small).sort((a, b) => b.winPct - a.winPct)[0];
+  return `<section class="card pad rise"><div class="card-head"><h2>Archetypes</h2><span class="muted small">every player-game</span></div>
+    ${best ? `<p class="k" style="margin-top:0">Best win rate: <b>${esc(best.name)}</b> ${pct(best.winPct)} over ${best.apps} player-games.</p>` : ''}
+    <ul class="list">${rows.map((r) => `<li class="block${r.small ? ' faint' : ''}"><div class="row-between"><span><b>${esc(r.name)}</b> <span class="k">${esc(r.line)}</span></span><span class="v num">${pct(r.winPct)} wins</span></div>
+      <div class="k num">${r.apps} player-games · rating ${fx(r.rating, 2)} · ${fx(r.gaPerGame, 2)} G+A/game · ${r.players.map(esc).join(', ')}</div>
+      <div class="bar" aria-hidden="true"><i class="grow" style="width:${Math.round((r.winPct || 0) * 100)}%"></i></div></li>`).join('')}</ul>
+    <p class="note">Win rate counts a game once for each player who used that archetype, so archetypes used by several players in the same match share those results. Associations, not proof.</p></section>`;
+}
 function rolesSectionHTML() {
   const roles = A.rolesPlayed(D.matches);
   if (!roles.length) return '';
@@ -772,16 +802,13 @@ function advancedHTML(name) {
       ${group('Attacking', [
         row('conversion', pct(r.conversion), ` <small>${r.goals}/${r.shots}</small>`, rk('conversion')),
         row('gaPer90', fx(r.gaPer90, 2)),
-        row('shotsOnTarget', r.shotsOnTarget, ` <small>${pct(r.shotAcc)} acc</small>`),
         row('inBoxShare', pct(r.inBoxShare)),
         row('throughBallAssists', r.throughBallAssists),
       ])}
-      ${group('Dribbling & possession', [
+      ${group('Dribbling', [
         row('dribblesCompleted', r.dribblesCompleted, p90(r.dribblesPer90), rk('dribblesCompleted')),
         row('beatTotal', r.beatTotal, ` <small>${r.beatSkill} with skills</small>`),
         row('foulsWon', r.foulsWon),
-        row('possLost', r.possLost, ` <small>D ${r.possLostDef} · M ${r.possLostMid} · A ${r.possLostAtt}</small>`),
-        row('possWon', r.possWon, ` <small>D ${r.possWonDef} · M ${r.possWonMid} · A ${r.possWonAtt}</small>`),
       ])}
       ${group('Defending', [
         row('tacklePct', pct(r.tacklePct), ` <small>${r.tacklesWon}/${r.tacklesAttempted}</small>`),
@@ -792,7 +819,7 @@ function advancedHTML(name) {
         row('foulsConceded', r.foulsConceded),
         row('inPositionPct', pct(r.inPositionPct)),
       ])}
-      <p class="note">Tap any stat to see what it measures. <b>Decoded</b> stats come from EA’s hidden event codes (community-mapped); <b>Unverified</b> ones didn’t match the in-game screen we checked. EA doesn’t record xG, progressive passes or pressure.</p>
+      <p class="note">Tap any stat to see what it measures. <b>Decoded</b> stats come from EA’s hidden event codes (community-mapped) and haven’t been checked against the game yet; <b>Checked</b> ones matched the in-game screen. Possession won/lost and shots on target are left out: the codes didn’t match the game. EA doesn’t record xG, progressive passes or pressure.</p>
     </div></details>`;
 }
 
@@ -877,6 +904,7 @@ function viewProfile(name) {
     </div>
     ${card}
     ${rolesHTML(name)}
+    ${archetypesHTML(name)}
     ${advancedHTML(name)}
     ${extras.join('')}
     ${footerHTML()}`;
@@ -913,7 +941,20 @@ function recapHTML() {
   const wk = state.week && D.byWeek.has(state.week) ? state.week : weeks[0];
   if (!wk) return `<div class="sheet-head"><h2>Share</h2><button type="button" class="chip-btn" data-close>Done</button></div><div class="sheet-body"><p class="empty">No matches yet.</p></div>`;
   const label = wk === S.weekKey(NOW / 1000, TZ) ? 'This week' : weekLabel(wk);
-  const text = S.weeklyRecap(D.byWeek.get(wk) || [], { clubName: cfg.clubName || 'Madras FC', weekLabel: label, prevMatches: D.byWeek.get(S.addDays(wk, -7)) || [] });
+  const week = D.byWeek.get(wk) || [];
+  // Extras: best pair of the week (3+ games together), event results that week, running experiment.
+  // Best pair: points per game pulled toward the week's average (as if 5 extra average games; 5+ games together), so a short perfect run doesn't beat a strong 20-game one.
+  const wkPpg = week.length ? S.summarize(week) : null;
+  const avgPpg = wkPpg ? (3 * wkPpg.w + wkPpg.d) / week.length : 1.5;
+  const adj = (x) => (x.together.ppg * x.together.n + avgPpg * 5) / (x.together.n + 5);
+  const pr = SC.pairs(week).pairs.filter((x) => x.together.n >= 5).sort((a, b) => adj(b) - adj(a))[0];
+  const bestPair = pr ? { a: pr.a, b: pr.b, n: pr.together.n, w: pr.together.w, d: pr.together.d, l: pr.together.l } : null;
+  const wkEnd = S.addDays(wk, 6);
+  const events = EV.byComp(EV.between(D.evlog?.list || [], wk, wkEnd)).map((g) => ({ comp: g.comp, w: g.w, d: g.d, l: g.l }));
+  const xr = (D.exps?.list || []).find((x) => !x.end);
+  let experiment = null;
+  if (xr) { const inWeek = week.filter((m) => X.localDate(m.ts, TZ) >= xr.start); if (inWeek.length) { const r = S.summarize(inWeek); experiment = { name: xr.name, w: r.w, d: r.d, l: r.l, n: inWeek.length }; } }
+  const text = S.weeklyRecap(week, { clubName: cfg.clubName || 'Madras FC', weekLabel: label, prevMatches: D.byWeek.get(S.addDays(wk, -7)) || [], bestPair, events, experiment });
   return `<div class="sheet-head"><h2>Share ${esc(label.toLowerCase())}</h2><button type="button" class="chip-btn press" data-close>Done</button></div>
     <div class="sheet-body"><p class="muted small" style="margin-top:0">Copy this into your group chat.</p>
       <textarea id="recap-text" readonly rows="${Math.min(14, text.split('\n').length + 1)}">${esc(text)}</textarea>
@@ -933,6 +974,75 @@ async function copyRecap() {
 }
 
 
+
+
+/* ---------------- EVENTS & TOURNAMENTS (logged by hand) ---------------- */
+const evById = (id) => D.evlog.list.find((x) => x.id === id);
+function eventLogHTML() {
+  const { list, error } = D.evlog || { list: [] };
+  const groups = EV.byComp(list);
+  const add = isEditor() ? '<button type="button" class="chip-btn press" data-ev="add">Add result</button>' : '';
+  const game = (e) => { const r = EV.result(e); return `<li><span>${pill(r)} <b class="num">${e.gf}–${e.ga}</b>${e.pens ? ` <span class="k">(pens ${e.pens})</span>` : ''} vs ${esc(e.opp)}<br>
+      <span class="k">${esc(dayFmt(e.date))}${e.round ? ` · ${esc(e.round)}` : ''}${e.players.length ? ` · ${e.players.map(esc).join(', ')}` : ''}</span>${e.note ? `<br><span class="k">${esc(e.note)}</span>` : ''}</span>
+      ${isEditor() ? `<span class="v"><button type="button" class="linkish" data-ev="edit" data-id="${esc(e.id)}">Edit</button></span>` : ''}</li>`; };
+  const body = groups.length ? groups.map((g) => `<h3 class="sub">${esc(g.comp)} <span class="k num">· ${g.w}W ${g.d}D ${g.l}L · ${g.gf}–${g.ga}</span></h3><ul class="list">${g.games.map(game).join('')}</ul>`).join('')
+    : `<p class="empty">${isEditor() ? 'No event or tournament results logged yet.' : 'No event or tournament results logged yet. An editor can add them.'}</p>`;
+  return `<section class="card pad rise"><div class="card-head"><h2>Events &amp; tournaments</h2>${add}</div>
+    ${error ? `<p class="note warnnote">${esc(error)}</p>` : ''}${body}
+    <p class="note">EA’s match data doesn’t appear to include live events, tournaments or cups, so these are logged by hand and kept out of every league stat on the site.</p></section>`;
+}
+
+function evFormSheet(id) {
+  const e = id ? evById(id) : null;
+  const comps = [...new Set(D.evlog.list.map((x) => x.comp))];
+  const names = [...new Set([...(D.members || []).map((m) => m.name), ...D.matches.slice(0, 40).flatMap((m) => m.players.map((p) => p.name))])].sort((a, b) => a.localeCompare(b));
+  const picked = new Set(e?.players || []);
+  return `<div class="sheet-head"><h2>${e ? 'Edit result' : 'Add event result'}</h2><button type="button" class="chip-btn press" data-close>Cancel</button></div>
+    <div class="sheet-body">
+      ${field('ev-date', 'Date played', e?.date || today(), 'type="date"')}
+      <label class="fld"><span>Event or tournament</span><input id="ev-comp" list="ev-comps" maxlength="80" autocomplete="off" placeholder="e.g. Season 2 Stadium 11v11 Event" value="${esc(e?.comp || comps[0] || '')}"><datalist id="ev-comps">${comps.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      ${field('ev-round', 'Round <small>(optional)</small>', e?.round || '', 'maxlength="40" placeholder="e.g. Round 2/3" autocomplete="off"')}
+      ${field('ev-opp', 'Opponent', e?.opp || '', 'maxlength="60" autocomplete="off"')}
+      <div class="fld"><span>Score</span><div class="scorein"><input id="ev-gf" type="number" inputmode="numeric" min="0" max="99" value="${e ? e.gf : ''}" aria-label="Our goals" placeholder="Us"><b>–</b><input id="ev-ga" type="number" inputmode="numeric" min="0" max="99" value="${e ? e.ga : ''}" aria-label="Their goals" placeholder="Them"></div></div>
+      <div class="fld"><span>If it was a draw: penalties?</span><div class="segs">${[['', 'No / not a draw'], ['won', 'Won on pens'], ['lost', 'Lost on pens']].map(([v, l]) => `<button type="button" class="seg press" data-evpens="${v}" aria-pressed="${(e?.pens || '') === v}">${l}</button>`).join('')}</div></div>
+      <div class="fld"><span>Who played <small>(optional)</small></span><div class="segs">${names.map((n) => `<button type="button" class="seg press" data-evp="${esc(n)}" aria-pressed="${picked.has(n)}">${esc(n)}</button>`).join('')}</div></div>
+      ${field('ev-note', 'Note <small>(optional)</small>', e?.note || '', 'maxlength="240" autocomplete="off"')}
+      <button type="button" class="primary press" data-ev="save" data-id="${esc(id || '')}">${e ? 'Save changes' : 'Add result'}</button>
+      ${e ? `<button type="button" class="linkish danger-link" data-ev="del" data-id="${esc(id)}">Delete this result</button>` : ''}
+      <p class="k center" id="ev-msg" aria-live="polite"></p></div>`;
+}
+
+async function evAction(btn) {
+  const act = btn.dataset.ev, id = btn.dataset.id;
+  if (act === 'add' || act === 'edit') {
+    if (!DEMO && !store.get('gh')) return openSheet(setupSheet());
+    return openSheet(evFormSheet(act === 'edit' ? id : null));
+  }
+  const msg = $('ev-msg');
+  const busy = (on) => { btn.disabled = on; if (msg) msg.textContent = on ? 'Saving…' : ''; };
+  try {
+    if (act === 'save') {
+      const entry = EV.clean({
+        id: id || EV.newId(), date: $('ev-date').value, comp: $('ev-comp').value, round: $('ev-round').value, opp: $('ev-opp').value,
+        gf: $('ev-gf').value === '' ? null : $('ev-gf').value, ga: $('ev-ga').value === '' ? null : $('ev-ga').value,
+        pens: document.querySelector('[data-evpens][aria-pressed="true"]')?.dataset.evpens || null,
+        players: [...document.querySelectorAll('[data-evp][aria-pressed="true"]')].map((b) => b.dataset.evp),
+        note: $('ev-note').value,
+      });
+      busy(true);
+      await saveEvlog((list) => EV.upsert(list, entry), `${id ? 'Edit' : 'Add'} event result: ${entry.gf}-${entry.ga} vs ${entry.opp}`);
+    } else if (act === 'del') {
+      if (!btn.dataset.sure) { btn.dataset.sure = '1'; btn.textContent = 'Tap again to delete'; return; }
+      busy(true);
+      const e = evById(id);
+      await saveEvlog((list) => EV.remove(list, id), `Delete event result vs ${e?.opp || ''}`);
+    }
+    closeSheet(); render(); toast('Saved');
+  } catch (err) {
+    busy(false);
+    if (msg) msg.textContent = err.message;
+  }
+}
 
 /* ---------------- SCOUTING ---------------- */
 let scoutCache = null;
@@ -1174,7 +1284,7 @@ function viewHistory() {
       <div class="hfil"><select id="h-player" aria-label="Played in by"><option value="">Any player</option>${names.map((n) => `<option value="${esc(n)}"${n === h.player ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <input id="h-opp" type="search" placeholder="Opponent" aria-label="Search opponent" value="${esc(h.opp)}" autocomplete="off"></div>
       <div id="h-list">${historyListHTML()}</div></section>`;
-  return `${head}${club}${players}${monthsHTML}${filters}${footerHTML()}`;
+  return `${head}${club}${eventLogHTML()}${players}${monthsHTML}${filters}${footerHTML()}`;
 }
 
 function historyListHTML() {
@@ -1267,6 +1377,13 @@ document.addEventListener('click', (e) => {
   if (me) { state.me = me.dataset.me; store.set('me', state.me); render(); return; }
   if (el('#switch-me')) { state.me = null; store.set('me', null); go('profile'); return; }
   if (el('[data-refresh]')) { refresh(true); return; }
+  if (el('[data-fetch]')) { fetchGames(); return; }
+  const evb = el('[data-ev]');
+  if (evb) { evAction(evb); return; }
+  const evp = el('[data-evp]');
+  if (evp) { evp.setAttribute('aria-pressed', evp.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); return; }
+  const evpen = el('[data-evpens]');
+  if (evpen) { document.querySelectorAll('[data-evpens]').forEach((b) => b.setAttribute('aria-pressed', String(b === evpen))); return; }
   if (el('#open-theme')) { openSheet(themeSheetHTML()); return; }
   const th = el('[data-theme]');
   if (th) {
@@ -1351,7 +1468,7 @@ window.addEventListener('hashchange', () => {
 async function loadData(fresh) {
   NOW = Date.now();
   bust = fresh ? NOW : Math.floor(NOW / 300000);
-  const [matches, members, club, status, snapIndex, players, events, expFile, histFile] = await Promise.all([
+  const [matches, members, club, status, snapIndex, players, events, expFile, histFile, evFile] = await Promise.all([
     getJSON(BASE + 'matches.json'),
     getJSON(BASE + 'members.json', []),
     getJSON(BASE + 'club.json', null),
@@ -1361,11 +1478,14 @@ async function loadData(fresh) {
     getJSON(BASE + 'events.json', {}),
     getJSON(EXP_URL, null),
     getJSON(HIST_URL, null),
+    getJSON(EVLOG_URL, null),
   ]);
   const picks = Object.fromEntries(Object.entries(players || {}).map(([n, v]) => [n, clubId(v)]).filter(([n, v]) => !n.startsWith('_') && v));
-  const d = { matches, members, club, status, events: events || {}, byWeek: S.groupByWeek(matches, TZ), exps: X.parseFile(expFile), seasons: H.parseSeasons(histFile), fetchedAt: NOW };
+  E.fillDisconnects(matches, events || {}); // rebuild disconnected players' rows from the event codes
+  const d = { matches, members, club, status, events: events || {}, byWeek: S.groupByWeek(matches, TZ), exps: X.parseFile(expFile), seasons: H.parseSeasons(histFile), evlog: EV.parseFile(evFile), fetchedAt: NOW };
   if (!DEMO && store.get('gh')) { // editors read straight from GitHub so they never see a 5-minute-old copy
     try { const cur = await X.loadExperiments(ghOpts()); d.exps = { list: cur.list, error: cur.error }; } catch { /* fall back to the public copy */ }
+    try { const cur = await X.loadListFile(evOpts(), EV); if (!cur.error) d.evlog = { list: cur.list, error: null }; } catch { /* public copy */ }
   }
   if (snapIndex.length >= 2) {
     const latest = snapIndex[snapIndex.length - 1];
@@ -1422,13 +1542,33 @@ async function refresh(fresh) {
   }
 }
 
+// Editors only: start the updater on GitHub, wait for it, then reload the data.
+let fetching = false;
+async function fetchGames() {
+  if (fetching) return;
+  if (DEMO) { toast('Preview only: on the live site this starts the updater and reloads in about a minute.'); return; }
+  fetching = true;
+  document.querySelectorAll('[data-fetch]').forEach((b) => { b.disabled = true; b.textContent = 'Fetching…'; });
+  toast('Asking EA for new games — about a minute…', 0);
+  try {
+    const res = await X.runUpdate({ token: store.get('gh'), repo: REPO }, { onTick: (run) => toast(run?.status === 'in_progress' ? 'Updater running — reading EA’s match list…' : 'Waiting for GitHub to start the updater…', 0) });
+    if (res === 'done') await refresh(true);
+    else toast(res === 'failed' ? 'The updater ran into a problem. The data was left as it was; try again later.' : 'The updater is taking longer than usual. Tap Refresh in a few minutes.');
+  } catch (e) {
+    toast(e.message, 7000);
+  } finally {
+    fetching = false;
+    document.querySelectorAll('[data-fetch]').forEach((b) => { b.disabled = false; b.textContent = 'Fetch new games from EA'; });
+  }
+}
+
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2600) {
   let t = $('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  if (ms) toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // Coming back to the app after a while (phone unlocked, tab revisited): pick up new matches on its own.

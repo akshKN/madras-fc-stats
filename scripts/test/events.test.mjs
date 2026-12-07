@@ -40,9 +40,9 @@ test('per-90 uses actual minutes, and players with no game time are skipped', ()
 });
 
 test('stats that disagreed with the game screen are flagged unverified', () => {
-  for (const k of ['shotsOnTarget', 'shotAcc', 'possLost', 'possWon', 'possLostDef', 'possWonAtt']) assert.equal(SOURCE[k], 'unverified', k);
+  for (const k of ['shotsOnTarget', 'shotAcc', 'possLost', 'possWon', 'possLostDef', 'possWonAtt']) assert.equal(SOURCE[k], undefined, k); // didn't match the game: removed
   for (const k of ['goals', 'passPct', 'tacklePct']) assert.equal(SOURCE[k], 'ea', k);
-  assert.equal(SOURCE.dribblesCompleted, 'decoded');
+  assert.equal(SOURCE.dribblesCompleted, 'verified');
 });
 
 test('every stat shown has a source tier', () => {
@@ -52,4 +52,21 @@ test('every stat shown has a source tier', () => {
 test('missing events for a match are skipped, not counted as zeros', () => {
   const rows = advancedTable([match], {});
   assert.equal(rows.length, 0);
+});
+
+test('disconnected players are rebuilt from codes; passes flagged as estimates, tackles left blank', async () => {
+  const { fillDisconnects } = await import('../../site/events.js');
+  const matches = [{ id: 'm1', players: [
+    { name: 'dc', sec: 3000, g: 0, a: 0, sh: 0, pm: 0, pa: 0, tm: 0, ta: 0 },
+    { name: 'ok', sec: 5400, g: 1, a: 0, sh: 2, pm: 20, pa: 25, tm: 1, ta: 2 },
+    { name: 'sub', sec: 0, g: 0, a: 0, sh: 0, pm: 0, pa: 0, tm: 0, ta: 0 },
+  ] }];
+  const events = { m1: { dc: '214:1,11:2,217:1,218:2,215:11,216:5,229:3', ok: '214:9,215:99', sub: '215:4' } };
+  assert.equal(fillDisconnects(matches, events), 1);
+  const [dc, ok, sub] = matches[0].players;
+  assert.deepEqual({ g: dc.g, a: dc.a, sh: dc.sh, pm: dc.pm, pa: dc.pa, tm: dc.tm }, { g: 1, a: 2, sh: 3, pm: 11, pa: 16, tm: 0 });
+  assert.deepEqual(dc.est, ['pm', 'pa']);
+  assert.equal(ok.g, 1); assert.equal(ok.pm, 20); // normal rows untouched
+  assert.equal(sub.pm, 0); // never played
+  assert.equal(fillDisconnects(matches, events), 0); // idempotent
 });

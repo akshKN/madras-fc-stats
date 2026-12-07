@@ -1,0 +1,4 @@
+{
+  "_help": "Season totals from earlier games (FC 26, FC 25), shown in the History tab once added. Each season: { game: \"FC 26\", club: { name, games, w, d, l }, source, players: [{ name, gp, g, a, rating, mom, winPct, passPct }] }.",
+  "seasons": []
+}

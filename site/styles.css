@@ -397,3 +397,8 @@ h3.sub { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; co
 .wchance { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 4px 0 6px; }
 .fctab td { white-space: nowrap; } .fctab td.up { color: var(--scored); font-weight: 700; }
 .hl { color: var(--accent-text); }
+.src-tag.verified { color: var(--scored); border-color: color-mix(in srgb, var(--scored) 45%, transparent); }
+.fetchbtn { margin-top: 10px; }
+.scorein { display: flex; align-items: center; gap: 10px; }
+.scorein input { width: 5rem; text-align: center; }
+.danger-link { display: block; margin: 14px auto 0; color: var(--conceded); }

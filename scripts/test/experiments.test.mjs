@@ -122,3 +122,28 @@ test('checkToken explains each failure', async () => {
   await assert.rejects(X.checkToken(mk(200, { permissions: { push: false } })), /collaborator/);
   assert.equal(await X.checkToken(mk(200, { permissions: { push: true } })), true);
 });
+
+test('fetch new games: starts the updater and waits for its run to finish', async () => {
+  const X = await import('../../site/experiments.js');
+  const calls = [];
+  let polls = 0;
+  const fetchFn = async (url, init = {}) => {
+    calls.push([init.method || 'GET', url]);
+    if (url.endsWith('/dispatches')) return { ok: false, status: 204 };
+    polls++;
+    const status = polls < 2 ? 'in_progress' : 'completed';
+    return { ok: true, status: 200, json: async () => ({ workflow_runs: [{ id: 1, status, conclusion: 'success', created_at: new Date(1000).toISOString() }] }) };
+  };
+  let t = 1000;
+  const res = await X.runUpdate({ token: 't', repo: 'a/b', fetchFn }, { sleep: async () => { t += 8000; }, now: () => t });
+  assert.equal(res, 'done');
+  assert.equal(calls[0][0], 'POST');
+  assert.ok(calls[0][1].endsWith('/actions/workflows/poll.yml/dispatches'));
+});
+
+test('fetch new games: a token without Actions permission gets a clear message', async () => {
+  const X = await import('../../site/experiments.js');
+  const fetchFn = async () => ({ ok: false, status: 403 });
+  await assert.rejects(() => X.startUpdate({ token: 't', repo: 'a/b', fetchFn }), /Actions/);
+  assert.ok(X.tokenUrls().owner.includes('actions=write'));
+});

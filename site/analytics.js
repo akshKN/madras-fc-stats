@@ -109,3 +109,41 @@ export function rolesPlayed(matches) {
 export function playerRoles(matches, events, name) {
   return ROLE_ORDER.map((role) => roleTable(matches, events, role).find((r) => r.name === name)).filter(Boolean).sort((a, b) => b.apps - a.apps);
 }
+
+/* ---------------- archetypes ---------------- */
+// EA's per-match `arch` number follows the in-game Archetypes screen, left to right. Checked against AkshKN's
+// career screens: 9 = Creator (99 games), 11 = Magician (33 games). The other names follow the same order.
+export const ARCHETYPES = {
+  1: { name: 'Shot Stopper', line: 'Keeper' }, 2: { name: 'Sweeper Keeper', line: 'Keeper' },
+  3: { name: 'Progressor', line: 'Defender' }, 4: { name: 'Boss', line: 'Defender' }, 5: { name: 'Marauder', line: 'Defender' },
+  6: { name: 'Disruptor', line: 'Midfielder' }, 7: { name: 'Recycler', line: 'Midfielder' }, 8: { name: 'Maestro', line: 'Midfielder' }, 9: { name: 'Creator', line: 'Midfielder' },
+  10: { name: 'Spark', line: 'Forward' }, 11: { name: 'Magician', line: 'Forward' }, 12: { name: 'Finisher', line: 'Forward' }, 13: { name: 'Target', line: 'Forward' },
+};
+export const archName = (id) => ARCHETYPES[id]?.name || (id != null ? `Archetype ${id}` : 'Unknown');
+
+function archRows(entries) {
+  const by = new Map();
+  for (const { m, p } of entries) {
+    const k = p.arch ?? null;
+    if (!by.has(k)) by.set(k, { arch: k, apps: 0, w: 0, d: 0, l: 0, g: 0, a: 0, sh: 0, pm: 0, pa: 0, tm: 0, ta: 0, rt: 0, mom: 0, players: new Set(), sec: 0 });
+    const r = by.get(k);
+    r.apps++; r[m.result.toLowerCase()]++; r.g += p.g; r.a += p.a; r.sh += p.sh; r.pm += p.pm; r.pa += p.pa; r.tm += p.tm; r.ta += p.ta; r.rt += p.rt; r.mom += p.mom ? 1 : 0; r.sec += p.sec;
+    r.players.add(p.name);
+  }
+  return [...by.values()].map((r) => ({
+    ...r, name: archName(r.arch), line: ARCHETYPES[r.arch]?.line || '', players: [...r.players].sort(),
+    winPct: r.apps ? r.w / r.apps : null, rating: r.apps ? r.rt / r.apps : null,
+    gaPerGame: r.apps ? (r.g + r.a) / r.apps : null, passPct: r.pa ? r.pm / r.pa : null, tacklePct: r.ta ? r.tm / r.ta : null,
+    small: r.apps < 5,
+  })).sort((a, b) => b.apps - a.apps);
+}
+
+/** One player's results split by archetype. */
+export function playerArchetypes(matches, name) {
+  return archRows(matches.flatMap((m) => m.players.filter((p) => p.name === name && p.sec > 0).map((p) => ({ m, p }))));
+}
+
+/** Whole squad, split by archetype (each player-game counted once). */
+export function squadArchetypes(matches) {
+  return archRows(matches.flatMap((m) => m.players.filter((p) => p.sec > 0).map((p) => ({ m, p }))));
+}

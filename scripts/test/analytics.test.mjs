@@ -65,3 +65,18 @@ test('roles: stats count only the matches played in that role', () => {
   assert.deepEqual(A.playerRoles(ms, {}, 'nobody'), []);
   assert.deepEqual(A.roleTable(ms, {}, 'defender'), []);
 });
+
+test('archetypes: names follow the in-game order and results split per build', async () => {
+  const A = await import('../../site/analytics.js');
+  assert.equal(A.archName(9), 'Creator');
+  assert.equal(A.archName(11), 'Magician');
+  assert.equal(A.archName(99), 'Archetype 99');
+  const p = (arch, o = {}) => ({ name: 'me', arch, sec: 5400, g: 0, a: 0, sh: 0, pm: 10, pa: 10, tm: 0, ta: 0, rt: 7, mom: 0, ...o });
+  const ms = [
+    { result: 'W', players: [p(9, { g: 1 })] }, { result: 'L', players: [p(9)] }, { result: 'W', players: [p(11, { a: 2 })] },
+    { result: 'W', players: [p(11, { sec: 0 })] },
+  ];
+  const rows = A.playerArchetypes(ms, 'me');
+  assert.deepEqual(rows.map((r) => [r.name, r.apps, r.w]), [['Creator', 2, 1], ['Magician', 1, 1]]);
+  assert.equal(rows[1].gaPerGame, 2);
+});

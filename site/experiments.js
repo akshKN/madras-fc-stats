@@ -82,7 +82,7 @@ async function call(fetchFn, url, init) {
 
 /** Token template links: fine-grained for the repo owner, classic for a collaborator. */
 export function tokenUrls() {
-  const q = new URLSearchParams({ name: 'Madras FC experiments', description: 'Lets the Madras FC stats site save experiments', expires_in: '366', contents: 'write' });
+  const q = new URLSearchParams({ name: 'Madras FC editor', description: 'Lets the Madras FC stats site save experiments and fetch new games', expires_in: '366', contents: 'write', actions: 'write' });
   return {
     owner: `https://github.com/settings/personal-access-tokens/new?${q}`,
     collaborator: 'https://github.com/settings/tokens/new?scopes=public_repo&description=Madras+FC+experiments',
@@ -120,6 +120,75 @@ export async function saveExperiments(opts, mutate, message = 'Update experiment
     const r = await call(fetchFn, `${API}/repos/${repo}/contents/${path}`, {
       method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' },
       body: JSON.stringify({ message, branch, content: b64encode(serialize(next)), ...(cur.sha ? { sha: cur.sha } : {}) }),
+    });
+    if (r.ok) return next;
+    if (r.status === 401) throw new Error(MSG.auth);
+    if (r.status === 409 || r.status === 422) continue;
+    throw new Error(MSG.perm);
+  }
+  throw new Error(MSG.busy);
+}
+
+/* ---------- Fetch new games: start the updater workflow and watch it ---------- */
+const NEED_ACTIONS = 'Your access token can’t start the updater. Open Editor setup and create a new token: the link now includes “Actions: Read and write”.';
+
+/** Starts the updater (poll.yml). Resolves when GitHub has accepted the request. */
+export async function startUpdate({ token, repo, workflow = 'poll.yml', branch = 'main', fetchFn = fetch }) {
+  const r = await call(fetchFn, `${API}/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+    method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: branch }),
+  });
+  if (r.status === 204 || r.ok) return true;
+  if (r.status === 401) throw new Error(MSG.auth);
+  if (r.status === 403 || r.status === 404) throw new Error(NEED_ACTIONS);
+  throw new Error('GitHub didn’t start the updater. Try again in a minute.');
+}
+
+/** The newest manual updater run that started at or after `sinceMs`, or null. */
+export async function findRun({ token, repo, sinceMs, workflow = 'poll.yml', fetchFn = fetch }) {
+  const r = await call(fetchFn, `${API}/repos/${repo}/actions/workflows/${workflow}/runs?event=workflow_dispatch&per_page=5`, { headers: headers(token), cache: 'no-store' });
+  if (r.status === 401) throw new Error(MSG.auth);
+  if (!r.ok) throw new Error(NEED_ACTIONS);
+  const j = await r.json();
+  const run = (j.workflow_runs || []).find((x) => Date.parse(x.created_at) >= sinceMs - 15000);
+  return run ? { id: run.id, status: run.status, conclusion: run.conclusion } : null;
+}
+
+/** Start the updater and wait for it to finish (polls every `everyMs`, gives up after `maxMs`). */
+export async function runUpdate(opts, { everyMs = 8000, maxMs = 300000, onTick = () => {}, sleep = (ms) => new Promise((res) => setTimeout(res, ms)), now = () => Date.now() } = {}) {
+  const t0 = now();
+  await startUpdate(opts);
+  while (now() - t0 < maxMs) {
+    await sleep(everyMs);
+    const run = await findRun({ ...opts, sinceMs: t0 });
+    onTick(run);
+    if (run?.status === 'completed') return run.conclusion === 'success' ? 'done' : 'failed';
+  }
+  return 'slow';
+}
+
+/* ---------- Any other list file kept the same way (e.g. event-matches.json) ---------- */
+// codec = { parseFile(json) → { list, error }, serialize(list) → text, clean(entry) → entry }
+
+export async function loadListFile({ token, repo, path, branch = 'main', fetchFn = fetch }, codec) {
+  const r = await call(fetchFn, `${API}/repos/${repo}/contents/${path}?ref=${branch}`, { headers: headers(token), cache: 'no-store' });
+  if (r.status === 404) return { list: [], error: null, sha: null };
+  if (r.status === 401) throw new Error(MSG.auth);
+  if (!r.ok) throw new Error(MSG.perm);
+  const j = await r.json();
+  let parsed;
+  try { parsed = codec.parseFile(JSON.parse(b64decode(j.content))); } catch { parsed = { list: [], error: 'broken' }; }
+  return { ...parsed, sha: j.sha };
+}
+
+export async function saveListFile(opts, codec, mutate, message) {
+  const { token, repo, path, branch = 'main', fetchFn = fetch } = opts;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const cur = await loadListFile(opts, codec);
+    if (cur.error) throw new Error(`The ${path} file on GitHub has a formatting error, so nothing was saved. Fix or delete it on GitHub first.`);
+    const next = mutate(cur.list).map(codec.clean);
+    const r = await call(fetchFn, `${API}/repos/${repo}/contents/${path}`, {
+      method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, branch, content: b64encode(codec.serialize(next)), ...(cur.sha ? { sha: cur.sha } : {}) }),
     });
     if (r.ok) return next;
     if (r.status === 401) throw new Error(MSG.auth);
