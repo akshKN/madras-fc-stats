@@ -41,6 +41,13 @@ jobs:
         env:
           DATA_DIR: data-branch
 
+      - name: Build the public analytics files
+        # Same calculations as the website, written to data-branch/analytics/. Never blocks saving the match data.
+        continue-on-error: true
+        run: node scripts/export.mjs
+        env:
+          DATA_DIR: data-branch
+
       - name: Save data
         if: always()
         working-directory: data-branch

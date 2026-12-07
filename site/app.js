@@ -254,7 +254,7 @@ function footerHTML() {
     ${st?.lastSuccess ? `<div>Updated ${esc(ago(st.lastSuccess))}${st.lastNewMatch ? ` · last new match found ${esc(ago(st.lastNewMatch))}` : ''}</div>` : ''}
     <div>Checked ${esc(ago(D.fetchedAt || NOW))} · <button type="button" class="linkish" data-refresh>Refresh now</button>${isEditor() ? ` · <button type="button" class="linkish" data-fetch>Fetch new games from EA</button>` : ''}</div>
     ${first ? `<div>Tracking league matches since ${esc(dateFmt.format(first))}.</div>` : ''}
-    <div>Data from EA’s unofficial Pro Clubs endpoints. Not affiliated with or endorsed by EA.</div></footer>`;
+    <div>Data from EA’s unofficial Pro Clubs endpoints. Not affiliated with or endorsed by EA. · <a class="link-muted" href="/api/docs">Data &amp; API</a></div></footer>`;
 }
 
 /* ---------------- top bar + banner ---------------- */

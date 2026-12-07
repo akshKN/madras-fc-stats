@@ -12,3 +12,45 @@
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Public read-only data for AI tools and scripts. The files live on the repo's `data` branch (rebuilt by the
+# updater after every run), so they refresh without a Netlify deploy. Netlify just serves them on this address.
+[[redirects]]
+  from = "/data/*"
+  to = "https://raw.githubusercontent.com/akshKN/madras-fc-stats/data/analytics/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/analytics"
+  to = "https://raw.githubusercontent.com/akshKN/madras-fc-stats/data/analytics/madras-fc-analytics.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/summary"
+  to = "https://raw.githubusercontent.com/akshKN/madras-fc-stats/data/analytics/summary.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/players"
+  to = "https://raw.githubusercontent.com/akshKN/madras-fc-stats/data/analytics/players.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/matches"
+  to = "https://raw.githubusercontent.com/akshKN/madras-fc-stats/data/analytics/matches.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/docs"
+  to = "/api-docs.html"
+  status = 200
+
+[[redirects]]
+  from = "/api"
+  to = "/api-docs.html"
+  status = 200

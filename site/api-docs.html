@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madras FC stats — data &amp; API</title>
+<meta name="description" content="Read-only JSON data for the Madras FC EA FC 27 Pro Clubs tracker: matches, players, Player DNA, tactical fit, chemistry, development and forecasts.">
+<style>
+  :root { color-scheme: light dark; --bg: #0f1115; --fg: #e9eaee; --muted: #9aa0ab; --line: #2a2e37; --card: #171a21; --accent: #e8c23a; }
+  @media (prefers-color-scheme: light) { :root { --bg: #fafafa; --fg: #16181d; --muted: #5d636e; --line: #dcdfe4; --card: #fff; --accent: #8a6a00; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; } h2 { font-size: 1.2rem; margin: 34px 0 8px; } h3 { font-size: 1rem; margin: 22px 0 6px; }
+  p, li { color: var(--fg); } .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  pre code { border: 0; padding: 0; background: none; }
+  table { width: 100%; border-collapse: collapse; font-size: .94rem; display: block; overflow-x: auto; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Madras FC stats — data &amp; API</h1>
+<p class="muted">Read-only JSON for the <a href="/">Madras FC</a> EA FC 27 Pro Clubs tracker (PS5). Free to read, no key needed, refreshed automatically.</p>
+
+<div class="box">
+  <p style="margin-top:0"><b>For ChatGPT or any AI tool:</b> give it this link and ask your question.</p>
+  <p><code>https://clubsmadrasfc.netlify.app/data/madras-fc-analytics.json</code></p>
+  <p style="margin-bottom:0" class="muted">One file with everything: club summary, every player, Player DNA, tactical fit, chemistry, development, forecasts, every tracked match and all definitions. If a tool cuts off long files, use the smaller files below.</p>
+</div>
+
+<h2>Files</h2>
+<table>
+  <thead><tr><th>Address</th><th>What’s in it</th><th>Size</th></tr></thead>
+  <tbody>
+    <tr><td><code>/data/madras-fc-analytics.json</code><br><span class="muted">also <code>/api/analytics</code></span></td><td>Everything below in one file.</td><td>~230 KB</td></tr>
+    <tr><td><code>/data/summary.json</code><br><span class="muted">also <code>/api/summary</code></span></td><td>Club record (EA season totals, before tracking, tracked), recent form, months, records, results by squad size and opponent strength, archetypes, event results, experiments.</td><td>~8 KB</td></tr>
+    <tr><td><code>/data/players.json</code><br><span class="muted">also <code>/api/players</code></span></td><td>Every player: tracked totals, EA career totals, before-tracking totals, by position, by archetype, full scouting profile. Plus chemistry and all definitions.</td><td>~70 KB</td></tr>
+    <tr><td><code>/data/matches.json</code><br><span class="muted">also <code>/api/matches</code></span></td><td>Every tracked match, newest first, with every human player’s stats.</td><td>~150 KB</td></tr>
+  </tbody>
+</table>
+<p class="muted">All addresses are on <code>https://clubsmadrasfc.netlify.app</code>. Plain GET, JSON, CORS open, cached for up to about 5 minutes. Player ids are EA gamertags; match ids are EA’s match ids.</p>
+<pre><code>curl https://clubsmadrasfc.netlify.app/api/summary</code></pre>
+
+<h2>How it refreshes</h2>
+<p>A program on GitHub checks EA for new matches every 2–4 hours (or when an editor taps “Fetch new games” on the site). After each check it rebuilds these files with the same code the website uses, so every number matches the site. <code>last_updated</code> is when EA was last checked; <code>generated_at</code> is when the file was built; <code>last_new_match</code> is when a new match last arrived.</p>
+
+<h2>Top-level fields</h2>
+<table>
+  <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>calculation_version</code></td><td>Changes when any formula changes.</td></tr>
+    <tr><td><code>coverage</code></td><td>How many matches are tracked match by match, and the date range.</td></tr>
+    <tr><td><code>season_ea_totals</code> · <code>before_tracking</code> · <code>tracked</code></td><td>EA’s own FC 27 totals; those totals minus tracked matches (totals only); and tracked matches. Kept separate because their detail differs.</td></tr>
+    <tr><td><code>players[].tracked</code></td><td>Totals from tracked matches.</td></tr>
+    <tr><td><code>players[].career_ea</code> · <code>before_tracking</code></td><td>EA’s career totals for this club, and those minus tracked games.</td></tr>
+    <tr><td><code>players[].scouting</code></td><td>Player DNA, styles, strengths, weaknesses, position fit, tactical fit, development, rating trend.</td></tr>
+    <tr><td><code>chemistry</code></td><td>Pairs (5+ games together) with lift, and exact forward / midfield units (3+ games).</td></tr>
+    <tr><td><code>forecast_check</code></td><td>Whether any model beats the plain average at predicting goals, assists, passes, tackles, rating and wins.</td></tr>
+    <tr><td><code>matches[]</code></td><td>Date, type, opponent (with EA skill rating), score, result, forfeit, number of human players, and each player’s stats, position and archetype.</td></tr>
+    <tr><td><code>metadata</code></td><td>Every metric’s definition and source, the weights behind each score, the normalisation method, excluded stats and limitations.</td></tr>
+  </tbody>
+</table>
+
+<h2>Player DNA and tactical fit</h2>
+<p>Each player is compared with squad-mates who played the same broad EA position, using only those games. For every metric the export gives the player’s <code>value</code>, the comparison group’s <code>group_avg</code>, a 0–100 <code>score</code> (50 = group average) and its <code>source</code>.</p>
+<ul>
+  <li><b>Dimensions:</b> finishing, creativity, distribution (passing), progression, carrying (ball carrying), defending, consistency.</li>
+  <li><b>Tactical fit:</b> creation (chance creation), retention (ball retention), progressive (progressive passing), direct (direct attacking), wide (wide distribution), winning (ball-winning).</li>
+  <li><b>Normalisation:</b> counts per 90 minutes of actual game time. Score = 50 + 18 × z × shrink, where z is the distance from the group mean in group spreads, and shrink = games ÷ (games + 5), so few games pull scores toward 50.</li>
+  <li><b>Labels</b> (e.g. “Creative playmaker”) appear only with 5+ games in a position and come with their evidence. Scores are never adjusted upward.</li>
+</ul>
+
+<h2>Data quality</h2>
+<ul>
+  <li><b>Sources:</b> <code>ea</code> = EA’s own field. <code>verified</code> / <code>ea_or_verified</code> = also checked against the in-game Player Performance screen. <code>decoded</code> = from EA’s hidden event codes using community research; consistent, but not yet checked against the game.</li>
+  <li><b>Excluded:</b> possession won/lost and shots on target — the event codes didn’t match the game.</li>
+  <li><b>Missing values are <code>null</code>, not 0.</b> Disconnected players’ tackles are <code>null</code>; their passes are marked as estimates.</li>
+  <li><b>Positions:</b> EA only records forward / midfielder / defender / goalkeeper. No exact positions (ST, CAM, CDM) and no formation.</li>
+  <li><b>History:</b> match-by-match detail starts when tracking began; earlier games exist only in EA’s totals.</li>
+  <li><b>Events and tournaments</b> aren’t in EA’s data; results logged by hand are in <code>event_results</code> and never mixed into league stats.</li>
+  <li><b>Chemistry and forecasts</b> show associations in a small sample, not cause and effect.</li>
+  <li><b>Privacy:</b> only gamertags and match statistics, which EA already shows publicly. No accounts, tokens or personal details.</li>
+</ul>
+
+<h2>Example (shortened)</h2>
+<pre><code>{
+  "calculation_version": "2026-12-07.1",
+  "last_updated": "2026-12-07T16:39:00.000Z",
+  "tracked": { "played": 102, "won": 52, "drawn": 12, "lost": 38, "goals_for": 276, "goals_against": 242, "win_pct": 0.51 },
+  "players": [{
+    "id": "kartiyksn",
+    "scouting": {
+      "comparison_group": { "position": "midfielder", "players_in_group": 7 },
+      "sample_size": { "games_in_position": 42, "games_total": 75, "minutes": 6180 },
+      "evidence": "strong",
+      "dimensions": { "finishing": 53, "creativity": 75, "distribution": 60, "progression": 61, "carrying": 53, "defending": 41, "consistency": 58 },
+      "metrics": { "assistsPer90": { "value": 1.061, "group_avg": 0.646, "score": 78, "source": "ea_or_verified" } }
+    }
+  }]
+}</code></pre>
+
+<p class="muted">Data from EA’s unofficial Pro Clubs endpoints. Not affiliated with or endorsed by EA. <a href="/">Back to the site</a>.</p>
+</main>
+</body>
+</html>
