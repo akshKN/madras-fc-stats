@@ -1,9 +1,12 @@
 {
- "at": "2026-12-09T07:59:19.468Z",
+ "at": "2026-12-09T10:02:48.310Z",
  "results": {
   "friendlyMatch": {
-   "status": "error",
-   "message": "HTTP 500 from clubs/matches via fetch"
+   "status": "ok",
+   "count": 0,
+   "matchTypesSeen": [],
+   "alreadyInHistory": 0,
+   "newest": null
   },
   "cupMatch": {
    "status": "error",
