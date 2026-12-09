@@ -1,8 +1,8 @@
 {
   "schema": "madras-fc-analytics",
   "calculation_version": "2026-12-07.1",
-  "generated_at": "2026-12-09T05:47:09.689Z",
-  "last_updated": "2026-12-09T05:47:02.721Z",
+  "generated_at": "2026-12-09T07:59:50.463Z",
+  "last_updated": "2026-12-09T07:59:19.468Z",
   "last_new_match": "2026-12-09T03:19:16.985Z",
   "data_source": "EA SPORTS FC 27 Pro Clubs match data (EA’s unofficial public Clubs endpoints), collected every 2–4 hours by the Madras FC tracker. Not affiliated with or endorsed by EA.",
   "website": "https://clubsmadrasfc.netlify.app",
@@ -24,23 +24,23 @@
     "skill_rating": null
   },
   "season_ea_totals": {
-    "played": 292,
-    "won": 137,
-    "drawn": 41,
+    "played": 290,
+    "won": 136,
+    "drawn": 40,
     "lost": 114,
-    "goals_for": 743,
-    "goals_against": 692,
+    "goals_for": 737,
+    "goals_against": 689,
     "win_pct": 0.469,
     "note": "EA’s own season totals for every FC 27 league and playoff game, including those before tracking."
   },
   "before_tracking": {
-    "played": 184,
-    "won": 82,
-    "drawn": 27,
+    "played": 182,
+    "won": 81,
+    "drawn": 26,
     "lost": 75,
-    "goals_for": 447,
-    "goals_against": 439,
-    "win_pct": 0.446,
+    "goals_for": 441,
+    "goals_against": 436,
+    "win_pct": 0.445,
     "note": "EA season totals minus tracked matches. Totals only: no dates, opponents or scores exist for these games."
   },
   "tracked": {
