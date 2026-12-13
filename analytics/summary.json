@@ -1,16 +1,16 @@
 {
   "schema": "madras-fc-analytics",
   "calculation_version": "2026-12-07.1",
-  "generated_at": "2026-12-13T03:55:30.708Z",
-  "last_updated": "2026-12-13T03:55:21.760Z",
-  "last_new_match": "2026-12-13T03:55:21.760Z",
+  "generated_at": "2026-12-13T06:14:24.454Z",
+  "last_updated": "2026-12-13T06:14:15.493Z",
+  "last_new_match": "2026-12-13T06:14:15.493Z",
   "data_source": "EA SPORTS FC 27 Pro Clubs match data (EA’s unofficial public Clubs endpoints), collected every 2–4 hours by the Madras FC tracker. Not affiliated with or endorsed by EA.",
   "website": "https://clubsmadrasfc.netlify.app",
   "docs": "https://clubsmadrasfc.netlify.app/api/docs",
   "coverage": {
-    "tracked_matches": 130,
+    "tracked_matches": 133,
     "first_tracked": "2026-11-14T05:06:29.000Z",
-    "last_tracked": "2026-12-13T03:54:43.000Z",
+    "last_tracked": "2026-12-13T04:49:07.000Z",
     "match_types": [
       "league",
       "playoff"
@@ -24,13 +24,13 @@
     "skill_rating": null
   },
   "season_ea_totals": {
-    "played": 314,
-    "won": 146,
+    "played": 317,
+    "won": 148,
     "drawn": 44,
-    "lost": 124,
-    "goals_for": 798,
-    "goals_against": 753,
-    "win_pct": 0.465,
+    "lost": 125,
+    "goals_for": 806,
+    "goals_against": 758,
+    "win_pct": 0.467,
     "note": "EA’s own season totals for every FC 27 league and playoff game, including those before tracking."
   },
   "before_tracking": {
@@ -44,26 +44,26 @@
     "note": "EA season totals minus tracked matches. Totals only: no dates, opponents or scores exist for these games."
   },
   "tracked": {
-    "played": 130,
-    "won": 64,
+    "played": 133,
+    "won": 66,
     "drawn": 17,
-    "lost": 49,
-    "goals_for": 351,
-    "goals_against": 314,
-    "win_pct": 0.492
+    "lost": 50,
+    "goals_for": 359,
+    "goals_against": 319,
+    "win_pct": 0.496
   },
-  "recent_form": "DWLLWWLLWD",
+  "recent_form": "LWWDWLLWWL",
   "recent_form_note": "Last 10 tracked matches, newest first.",
   "by_month": [
     {
       "month": "December 2026",
-      "played": 69,
-      "won": 34,
+      "played": 72,
+      "won": 36,
       "drawn": 9,
-      "lost": 26,
-      "goals_for": 203,
-      "goals_against": 177,
-      "win_pct": 0.493
+      "lost": 27,
+      "goals_for": 211,
+      "goals_against": 182,
+      "win_pct": 0.5
     },
     {
       "month": "November 2026",
@@ -90,7 +90,7 @@
     "longest_win_streak": 8,
     "current_win_streak": 0,
     "longest_unbeaten_run": 9,
-    "current_unbeaten_run": 2
+    "current_unbeaten_run": 0
   },
   "by_squad_size": [
     {
@@ -117,25 +117,25 @@
     },
     {
       "human_players": 4,
-      "played": 70,
-      "won": 35,
+      "played": 72,
+      "won": 36,
       "drawn": 9,
-      "lost": 26,
-      "goals_for": 190,
-      "goals_against": 166,
+      "lost": 27,
+      "goals_for": 195,
+      "goals_against": 171,
       "win_pct": 0.5,
-      "goal_diff_per_game": 0.343
+      "goal_diff_per_game": 0.333
     },
     {
       "human_players": 3,
-      "played": 9,
-      "won": 3,
+      "played": 10,
+      "won": 4,
       "drawn": 0,
       "lost": 6,
-      "goals_for": 14,
+      "goals_for": 17,
       "goals_against": 20,
-      "win_pct": 0.333,
-      "goal_diff_per_game": -0.667
+      "win_pct": 0.4,
+      "goal_diff_per_game": -0.3
     },
     {
       "human_players": 2,
@@ -171,13 +171,13 @@
       "win_pct": 0.167
     },
     "weaker_or_equal": {
-      "played": 75,
-      "won": 54,
+      "played": 78,
+      "won": 56,
       "drawn": 10,
-      "lost": 11,
-      "goals_for": 261,
-      "goals_against": 135,
-      "win_pct": 0.72
+      "lost": 12,
+      "goals_for": 269,
+      "goals_against": 140,
+      "win_pct": 0.718
     },
     "unrated_matches": 1,
     "note": "Opponent vs our EA skill rating at the time (looked up just after the match)."
@@ -186,10 +186,10 @@
     {
       "archetype": "Magician",
       "line": "Forward",
-      "player_games": 188,
-      "win_pct": 0.511,
-      "avg_rating": 7.742,
-      "goals_plus_assists_per_game": 1.383,
+      "player_games": 193,
+      "win_pct": 0.513,
+      "avg_rating": 7.754,
+      "goals_plus_assists_per_game": 1.389,
       "players": [
         "AkshKN",
         "KRRN96",
@@ -204,10 +204,10 @@
     {
       "archetype": "Creator",
       "line": "Midfielder",
-      "player_games": 137,
-      "win_pct": 0.54,
-      "avg_rating": 8.109,
-      "goals_plus_assists_per_game": 1.292,
+      "player_games": 143,
+      "win_pct": 0.545,
+      "avg_rating": 8.13,
+      "goals_plus_assists_per_game": 1.287,
       "players": [
         "AkshKN",
         "KRRN96",
@@ -310,11 +310,11 @@
       "outcome": null,
       "verdict": null,
       "during": {
-        "games": 113,
-        "won": 55,
+        "games": 116,
+        "won": 57,
         "drawn": 15,
-        "lost": 43,
-        "win_pct": 0.487
+        "lost": 44,
+        "win_pct": 0.491
       },
       "before_baseline_games": 10
     }
