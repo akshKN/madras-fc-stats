@@ -29,7 +29,9 @@ const DEFS = {
   fwdCompleted:      { src: 'decoded', f: (e) => e[30] || 0 },
   fwdFailed:         { src: 'decoded', f: (e) => e[31] || 0 },
   backCompleted:     { src: 'decoded', f: (e) => e[32] || 0 },
+  backFailed:        { src: 'decoded', f: (e) => e[33] || 0 },
   sideCompleted:     { src: 'decoded', f: (e) => e[34] || 0 },
+  sideFailed:        { src: 'decoded', f: (e) => e[35] || 0 },
   shortCompleted:    { src: 'decoded', f: (e) => e[24] || 0 },
   mediumCompleted:   { src: 'decoded', f: (e) => e[26] || 0 },
   longCompleted:     { src: 'decoded', f: (e) => e[28] || 0 },
@@ -49,6 +51,7 @@ const DEFS = {
   mom:               { src: 'ea', f: (e, p) => p.mom },
   // dribbling + possession
   dribblesCompleted: { src: 'verified', f: (e) => e[174] || 0 },
+  carries:           { src: 'decoded', f: (e) => e[97] || 0 },
   beatNoSkill:       { src: 'decoded', f: (e) => Math.max(0, (e[112] || 0) - (e[38] || 0)) },
   beatSkill:         { src: 'decoded', f: (e) => e[38] || 0 },
   foulsWon:          { src: 'decoded', f: (e) => e[4] || 0 },
@@ -113,6 +116,14 @@ function derive(r) {
     fwdPer90: p90(r.fwdCompleted),
     longPct: ratio(r.longCompleted, r.longCompleted + r.longFailed),
     throughPer90: p90(r.throughBalls),
+    // direction by attempts (completed + failed): 30/31 forward, 32/33 backward, 34/35 sideways
+    sbShare: ratio(r.backCompleted + r.backFailed + r.sideCompleted + r.sideFailed, r.fwdCompleted + r.fwdFailed + r.backCompleted + r.backFailed + r.sideCompleted + r.sideFailed),
+    sbPct: ratio(r.backCompleted + r.sideCompleted, r.backCompleted + r.backFailed + r.sideCompleted + r.sideFailed),
+    backPct: ratio(r.backCompleted, r.backCompleted + r.backFailed),
+    sidePct: ratio(r.sideCompleted, r.sideCompleted + r.sideFailed),
+    fwdAttShare: ratio(r.fwdCompleted + r.fwdFailed, r.fwdCompleted + r.fwdFailed + r.backCompleted + r.backFailed + r.sideCompleted + r.sideFailed),
+    firstTimePer90: p90(r.firstTime),
+    secondAstPer90: p90(r.secondAssists),
     // attacking
     conversion: ratio(r.goals, r.shots),
     inBoxShare: ratio(r.shotsInBox, r.shots),
@@ -122,6 +133,10 @@ function derive(r) {
     // dribbling + possession
     dribblesPer90: p90(r.dribblesCompleted),
     beatTotal: r.beatNoSkill + r.beatSkill,
+    beatPer90: p90(r.beatNoSkill + r.beatSkill),
+    beatSkillPer90: p90(r.beatSkill),
+    carriesPer90: p90(r.carries),
+    foulsWonPer90: p90(r.foulsWon),
     // defending
     tacklePct: ratio(r.tacklesWon, r.tacklesAttempted),
     interceptionsPer90: p90(r.interceptions),
@@ -137,6 +152,8 @@ export const SOURCE = {
   fwdShare: 'decoded', backShare: 'decoded', sideShare: 'decoded', fwdPct: 'decoded', fwdPer90: 'decoded', longPct: 'decoded',
   throughPer90: 'decoded', inBoxShare: 'decoded', dribblesPer90: 'verified', beatTotal: 'decoded',
   interceptionsPer90: 'decoded', defActionsPer90: 'decoded', inPositionPct: 'decoded',
+  sbShare: 'decoded', sbPct: 'decoded', backPct: 'decoded', sidePct: 'decoded', fwdAttShare: 'decoded', firstTimePer90: 'decoded',
+  secondAstPer90: 'decoded', beatPer90: 'decoded', beatSkillPer90: 'decoded', carriesPer90: 'decoded', foulsWonPer90: 'decoded',
 };
 
 export const SOURCE_INFO = {
@@ -169,6 +186,15 @@ export const EXPLAIN = {
   dribblesPer90: ['Dribbles per 90', 'Completed dribbles per full match.'],
   beatTotal: ['Players beaten', 'Opponents beaten on the ball, with or without a skill move.'],
   beatSkill: ['Beaten with skill moves', 'Opponents beaten using a skill move.'],
+  carriesPer90: ['Carries per 90', 'EA’s carry counter (event code 97) per full match. A separate counter from dribbles and players beaten: they are not linked events.'],
+  beatPer90: ['Players beaten per 90', 'Opponents beaten on the ball, with or without a skill move, per full match.'],
+  beatSkillPer90: ['Beaten with skill per 90', 'Opponents beaten using a skill move, per full match. EA doesn’t record skill moves attempted.'],
+  sbShare: ['Sideways/backward share', 'Of passes with a known direction (completed + failed), the share played sideways or backward.'],
+  sbPct: ['Sideways/backward accuracy', 'Completed sideways and backward passes ÷ attempted (codes 32–35). A reset or recycling option; accuracy here doesn’t show overall ball security.'],
+  fwdAttShare: ['Forward share (attempts)', 'Of passes with a known direction (completed + failed), the share played forward.'],
+  firstTimePer90: ['First-time passes per 90', 'Passes played first time, per full match.'],
+  secondAstPer90: ['Second assists per 90', 'The pass before an assist, per full match. Not an official assist or expected-assist figure.'],
+  foulsWonPer90: ['Fouls won per 90', 'Fouls drawn per full match.'],
   foulsWon: ['Fouls won', 'Times this player was fouled.'],
   tacklePct: ['Tackle success', 'Tackles won ÷ tackles attempted.'],
   standingWon: ['Standing tackles won', 'Tackles won while staying on your feet.'],

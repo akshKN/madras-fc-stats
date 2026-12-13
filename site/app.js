@@ -6,6 +6,7 @@ import * as X from './experiments.js';
 import * as H from './history.js';
 import * as SC from './scouting.js';
 import * as EV from './eventlog.js';
+import * as I from './intel.js';
 
 const cfg = window.MFC_CONFIG || {};
 const TZ = cfg.timeZone || 'America/Chicago';
@@ -66,6 +67,8 @@ const state = {
   cmp: { a: null, b: null, range: 10 },
   anView: 'team', // analytics: team | scout | exp
   scout: null, // scouting: selected player
+  af: { range: 'all', from: '', to: '', humans: 'all' }, // Analytics filters
+  intel: null, intelView: 'player',
   lineup: null, // lineup builder: { name: 'forward' | 'midfielder' }
   pairSort: 'n',
   pairAll: false,
@@ -539,7 +542,40 @@ function viewSquad() {
 
 
 /* ---------------- analytics tab ---------------- */
+// Analytics filters apply to Players & team, Scouting and Intelligence (not Experiments, which have their own dates).
+let afMemo = { key: null, list: null };
+function filteredMatches(all) {
+  const f = state.af;
+  const key = `${JSON.stringify(f)}|${all.length}|${all[0]?.id}`;
+  if (afMemo.key === key) return afMemo.list;
+  let list = all;
+  if (f.from) list = list.filter((m) => X.localDate(m.ts, TZ) >= f.from);
+  if (f.to) list = list.filter((m) => X.localDate(m.ts, TZ) <= f.to);
+  if (f.humans !== 'all') list = list.filter((m) => m.players.filter((p) => p.sec > 0).length === Number(f.humans));
+  if (f.range !== 'all') list = [...list].sort((a, b) => b.ts - a.ts).slice(0, Number(f.range));
+  afMemo = { key, list: list === all ? all : list };
+  return afMemo.list;
+}
+function filterBarHTML(total) {
+  const f = state.af;
+  const counts = [...new Set(D.matches.map((m) => m.players.filter((p) => p.sec > 0).length))].sort((a, b) => a - b);
+  const rs = (v, l) => `<button type="button" class="seg press" data-afr="${v}" aria-pressed="${f.range === v}">${l}</button>`;
+  const on = f.range !== 'all' || f.from || f.to || f.humans !== 'all';
+  return `<section class="card pad fbar rise">
+    <div class="segs">${rs('all', 'All')}${rs('20', 'Last 20')}${rs('10', 'Last 10')}${rs('5', 'Last 5')}</div>
+    <div class="frow"><label>From <input type="date" id="af-from" value="${esc(f.from)}"></label><label>To <input type="date" id="af-to" value="${esc(f.to)}"></label>
+      <label>Humans <select id="af-hum"><option value="all">Any</option>${counts.map((n) => `<option value="${n}"${String(n) === f.humans ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <p class="k num" style="margin:6px 0 0">${on ? `Showing <b>${D.matches.length}</b> of ${total} matches · <button type="button" class="linkish" data-afreset>Clear filters</button>` : `All ${total} tracked matches`}${D.matches.length && D.matches.length < 10 ? ' · small sample, numbers will swing' : ''}</p></section>`;
+}
+
 function viewAnalytics() {
+  if (state.anView === 'exp') return viewAnalyticsInner(D.matches.length);
+  const all = D.matches;
+  D.matches = filteredMatches(all);
+  try { return viewAnalyticsInner(all.length); } finally { D.matches = all; }
+}
+
+function viewAnalyticsInner(total) {
   const tracked = S.playerTable(D.matches).sort((x, y) => y.apps - x.apps);
   const names = tracked.map((t) => t.name);
   const c = state.cmp;
@@ -562,8 +598,11 @@ function viewAnalytics() {
   const trRows = tr.map((t) => `<li class="block"><div class="row-between"><span>${t.names.map(plink).join(' · ')}</span><span class="v num">${pct(t.winPct)}</span></div><div class="k num">${t.n} games · ${t.w}W ${t.d}D ${t.l}L · ${t.gf}–${t.ga}</div></li>`).join('');
   const anSeg = (v, label) => `<button type="button" class="seg press" data-an="${v}" aria-pressed="${state.anView === v}">${label}</button>`;
   const head = `<div class="page-title rise"><h1>Analytics</h1><p class="muted">Compare players and see what works for the squad.</p></div>
-    <div class="segs">${anSeg('team', 'Players & team')}${anSeg('scout', 'Scouting')}${anSeg('exp', 'Experiments')}</div>`;
+    <div class="segs scroll">${anSeg('team', 'Players & team')}${anSeg('intel', 'Intelligence')}${anSeg('scout', 'Scouting')}${anSeg('exp', 'Experiments')}</div>
+    ${state.anView !== 'exp' ? filterBarHTML(total) : ''}`;
   if (state.anView === 'exp') return `${head}${experimentsHTML()}${footerHTML()}`;
+  if (!D.matches.length) return `${head}<section class="card pad"><p class="empty">No matches match these filters.</p></section>${footerHTML()}`;
+  if (state.anView === 'intel') return `${head}${intelHTML()}${footerHTML()}`;
   if (state.anView === 'scout') return `${head}${scoutingHTML()}${footerHTML()}`;
   return `${head}
     <section class="card pad rise"><div class="card-head"><h2>Compare</h2><span class="muted small">${cmp.games} club games</span></div>
@@ -1044,6 +1083,63 @@ async function evAction(btn) {
   }
 }
 
+
+/* ---------------- PLAYER INTELLIGENCE ---------------- */
+const ROLE_TITLE = { midfielder: 'Midfield', forward: 'Forward' };
+function benchTableHTML(rows, highlight) {
+  const avg = (k) => { const xs = rows.filter((r) => r.eligible && r[k] != null).map((r) => r[k]); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null; };
+  const head = `<tr><th>Player</th><th>GP</th>${I.COLUMNS.map((c) => `<th title="${esc(c.label)}">${esc(c.short)}${c.checked ? '' : '<sup class="src-mark d">D</sup>'}</th>`).join('')}</tr>`;
+  const body = rows.map((r) => `<tr class="${r.eligible ? '' : 'faint'}${r.name === highlight ? ' me' : ''}"><td>${plink(r.name)}</td><td class="num">${r.apps}</td>${I.COLUMNS.map((c) => `<td class="num">${I.fmt(r[c.key], c.fmt)}</td>`).join('')}</tr>`).join('');
+  const foot = `<tr class="avg"><td>Group avg</td><td class="num">–</td>${I.COLUMNS.map((c) => `<td class="num">${I.fmt(avg(c.key), c.fmt)}</td>`).join('')}</tr>`;
+  return `<div class="table-wrap"><table class="bench">${`<thead>${head}</thead>`}<tbody>${body}${foot}</tbody></table></div>`;
+}
+const BENCH_NOTE = `Per 90 minutes of actual game time; percentages pool completions and attempts. Drib. = dribbles (checked against the game), Carry = carries, Beat = players beaten, 2A = second assists (the pass before an assist), Fwd % / S/B % = share of passes played forward / sideways or backward, acc. = their accuracy, Int. = interceptions. <sup class="src-mark d">D</sup> = decoded from EA’s event codes, not yet checked against the game. Carries, dribbles and players beaten are separate counters, not linked events. Faded rows: under ${I.MIN_GAMES} games, so not in the group average. Possession lost is not shown: those codes didn’t match the in-game screen.`;
+
+function intelHTML() {
+  const rep = scoutReport();
+  const iseg = (v, l) => `<button type="button" class="seg press" data-iv="${v}" aria-pressed="${state.intelView === v}">${l}</button>`;
+  const segs = `<div class="segs">${iseg('player', 'Player profile')}${iseg('squad', 'Squad summary')}</div>`;
+  if (state.intelView === 'squad') {
+    const rows = I.squadSummary(D.matches, D.events, rep);
+    const benches = I.BENCH_ROLES.map((r) => { const b = I.benchmarks(D.matches, D.events, r); return b.length ? `<section class="card pad rise"><div class="card-head"><h2>${ROLE_TITLE[r]} benchmarks</h2><span class="muted small">${b.filter((x) => x.eligible).length} with ${I.MIN_GAMES}+ games</span></div>${benchTableHTML(b)}</section>` : ''; }).join('');
+    return `${segs}${benches}<p class="note" style="margin:-4px 4px 14px">${BENCH_NOTE}</p>
+      <section class="card pad rise"><div class="card-head"><h2>Squad summary</h2><span class="muted small">same rules for every player · no ranking</span></div>
+      <ul class="list">${rows.map((r) => `<li class="block"><div class="row-between"><span><button type="button" class="pname" data-intel="${esc(r.name)}">${esc(r.name)}</button> <span class="k">${esc(r.games)}</span></span>${evBadge(r.evidence)}</div>
+        ${r.trait ? `<div class="k">Strength: ${esc(r.trait)}</div>` : ''}${r.review ? `<div class="k">Review: ${esc(r.review)}</div>` : ''}${r.role ? `<div class="k">Role to test: <b>${esc(r.role)}</b></div>` : '<div class="k">Not enough games for verdicts.</div>'}</li>`).join('')}</ul></section>`;
+  }
+  const names = [...rep.players.values()].filter((p) => p.apps >= 2).map((p) => p.name).sort((a, b) => a.localeCompare(b));
+  if (!names.length) return `${segs}<section class="card pad"><p class="empty">Not enough games in this range.</p></section>`;
+  if (!names.includes(state.intel)) state.intel = names.includes(state.me) ? state.me : names[0];
+  const pr = I.profile(D.matches, D.events, rep, state.intel);
+  const pick = `<div class="cmp-pick"><select id="in-player" aria-label="Player">${names.map((n) => `<option value="${esc(n)}"${n === pr.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+  const ul = (xs, empty) => (xs.length ? `<ul class="bul">${xs.map((x) => `<li>${esc(x.text)}${x.checked === false ? '' : ''}</li>`).join('')}</ul>` : `<p class="k">${empty}</p>`);
+  const benchRows = I.BENCH_ROLES.filter((r) => pr.bench[r].length).map((r) => `<h3 class="sub">${ROLE_TITLE[r]} — ${pr.rows[r] ? `${pr.rows[r].apps} games` : 'no games'}</h3>${pr.rows[r] ? benchTableHTML(pr.bench[r], pr.name) : '<p class="k">No recorded games in this position, so suitability here can’t be judged.</p>'}`).join('');
+  const dir = I.BENCH_ROLES.filter((r) => pr.rows[r]).map((r) => { const x = pr.rows[r]; const bar = (label, share, acc) => `<li><span class="dl">${label}</span><div class="sbar" aria-hidden="true"><i style="width:${Math.round((share || 0) * 100)}%"></i></div><span class="num dv2">${I.fmt(share, 'pct')}<br><span class="k">${I.fmt(acc, 'pct')} acc.</span></span></li>`;
+    const side = x.sideCompleted + x.sideFailed, back = x.backCompleted + x.backFailed, fwd = x.fwdCompleted + x.fwdFailed, all = side + back + fwd;
+    return `<h3 class="sub">${ROLE_TITLE[r]} · ${all} passes with a known direction</h3><ul class="dims dir">${bar('Forward', all ? fwd / all : null, x.fwdPct)}${bar('Sideways', all ? side / all : null, x.sidePct)}${bar('Backward', all ? back / all : null, x.backPct)}</ul>`; }).join('');
+  const dv = pr.development;
+  return `${segs}
+    <section class="card pad rise"><div class="card-head"><h2>${esc(pr.name)}</h2>${evBadge(pr.evidence)}</div>${pick}
+      <p class="k" style="margin:0">${pr.primary ? `Main position: <b>${ROLE_TITLE[pr.primary] || pr.primary}</b> · ` : ''}${pr.confidence.gamesByRole.midfielder} midfield, ${pr.confidence.gamesByRole.forward} forward games in this range · ${esc(pr.confidence.note)}</p>
+      ${pr.roleToTest ? `<p class="roletest">Role to test: <b>${esc(pr.roleToTest)}</b> <span class="k">(hypothesis)</span></p>` : ''}</section>
+    <section class="card pad rise"><div class="card-head"><h2>Positional benchmarks</h2></div>${benchRows}<p class="note">${BENCH_NOTE}</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>What the stats show</h2><span class="muted small">measured</span></div>
+      ${pr.headline ? `<p>${esc(pr.headline)}</p>` : `<p class="k">Fewer than ${I.MIN_GAMES} games in any position.</p>`}${pr.direction ? `<p>${esc(pr.direction)}</p>` : ''}</section>
+    <section class="card pad rise"><div class="card-head"><h2>Passing direction</h2><span class="muted small">share of passes · accuracy</span></div>${dir || '<p class="k">No direction data.</p>'}<p class="note">Decoded (codes 30–35). Sideways/backward accuracy shows reset reliability, not overall ball security.</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Strengths</h2><span class="muted small">measured</span></div>${ul(pr.strengths, pr.headline ? 'Nothing clearly above the position average yet.' : 'Needs more games.')}</section>
+    <section class="card pad rise"><div class="card-head"><h2>Areas for review</h2><span class="muted small">measured</span></div>${ul(pr.review, pr.headline ? 'Nothing clearly below the position average.' : 'Needs more games.')}
+      <p class="note">These counters show what happened, not why. Pressure, support and decision-making aren’t in EA’s data.</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Tactical hypothesis</h2><span class="muted small">to test, not proven</span></div><p>${esc(pr.hypothesis || 'Needs more games.')}</p></section>
+    <section class="card pad rise"><div class="card-head"><h2>Development focus</h2></div>
+      ${dv.changes.length ? `<ul class="list">${dv.changes.map((c) => `<li><span>${c.up ? '▲' : '▼'} ${esc(c.text)}</span></li>`).join('')}</ul>` : dv.needMore ? `<p class="k">${dv.needMore} more games needed to compare recent with earlier form.</p>` : '<p class="k">No large changes between recent and earlier games.</p>'}
+      ${dv.track ? `<p>${esc(dv.track)}</p>` : ''}</section>
+    <section class="card pad rise"><div class="card-head"><h2>Sample &amp; confidence</h2></div>
+      <ul class="bul"><li>${pr.confidence.gamesByRole.midfielder} midfield and ${pr.confidence.gamesByRole.forward} forward games in this range; evidence level: ${esc(pr.confidence.level)}.</li>
+      <li>Compared only with squad-mates in the same broad position (EA doesn’t record exact positions or formation).</li>
+      <li>Statements are generated by the same rules for every player and update with each new match.</li>
+      <li>Not available: possession lost (codes failed the in-game check), linked sequences, movement and pressure.</li></ul></section>`;
+}
+
 /* ---------------- SCOUTING ---------------- */
 let scoutCache = null;
 function scoutReport() {
@@ -1427,9 +1523,16 @@ document.addEventListener('click', (e) => {
   if (el('[data-lu-clear]')) { state.lineup = {}; render(); return; }
   const og = el('[data-ogap]');
   if (og) { state.oppGap = Number(og.dataset.ogap); render(); return; }
+  const afr = el('[data-afr]');
+  if (afr) { state.af.range = afr.dataset.afr; render(); return; }
+  if (el('[data-afreset]')) { state.af = { range: 'all', from: '', to: '', humans: 'all' }; render(); return; }
+  const iv = el('[data-iv]');
+  if (iv) { state.intelView = iv.dataset.iv; render(); return; }
   if (el('[data-pall]')) { state.pairAll = !state.pairAll; render(); return; }
   const ps = el('[data-psort]');
   if (ps) { state.pairSort = ps.dataset.psort; render(); return; }
+  const inb = el('[data-intel]');
+  if (inb) { state.intel = inb.dataset.intel; state.intelView = 'player'; render(); window.scrollTo(0, 0); return; }
   const scp = el('[data-scout]');
   if (scp) { state.scout = scp.dataset.scout; render(); $('sc-dna')?.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }); return; }
   const an = el('[data-an]');
@@ -1454,6 +1557,10 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'cmp-a') { state.cmp.a = e.target.value; render(); }
   if (e.target.id === 'cmp-b') { state.cmp.b = e.target.value; render(); }
   if (e.target.id === 'sc-player') { state.scout = e.target.value; render(); }
+  if (e.target.id === 'in-player') { state.intel = e.target.value; render(); }
+  if (e.target.id === 'af-from') { state.af.from = e.target.value; render(); }
+  if (e.target.id === 'af-to') { state.af.to = e.target.value; render(); }
+  if (e.target.id === 'af-hum') { state.af.humans = e.target.value; render(); }
   if (e.target.id === 'h-player') { state.hist.player = e.target.value; state.hist.limit = 30; render(); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
