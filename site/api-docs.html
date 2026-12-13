@@ -38,10 +38,10 @@
 <table>
   <thead><tr><th>Address</th><th>What’s in it</th><th>Size</th></tr></thead>
   <tbody>
-    <tr><td><code>/data/madras-fc-analytics.json</code><br><span class="muted">also <code>/api/analytics</code></span></td><td>Everything below in one file.</td><td>~230 KB</td></tr>
+    <tr><td><code>/data/madras-fc-analytics.json</code><br><span class="muted">also <code>/api/analytics</code></span></td><td>Everything below in one file.</td><td>~300 KB</td></tr>
     <tr><td><code>/data/summary.json</code><br><span class="muted">also <code>/api/summary</code></span></td><td>Club record (EA season totals, before tracking, tracked), recent form, months, records, results by squad size and opponent strength, archetypes, event results, experiments.</td><td>~8 KB</td></tr>
-    <tr><td><code>/data/players.json</code><br><span class="muted">also <code>/api/players</code></span></td><td>Every player: tracked totals, EA career totals, before-tracking totals, by position, by archetype, full scouting profile. Plus chemistry and all definitions.</td><td>~70 KB</td></tr>
-    <tr><td><code>/data/matches.json</code><br><span class="muted">also <code>/api/matches</code></span></td><td>Every tracked match, newest first, with every human player’s stats.</td><td>~150 KB</td></tr>
+    <tr><td><code>/data/players.json</code><br><span class="muted">also <code>/api/players</code></span></td><td>Every player: tracked totals, EA career totals, before-tracking totals, by position, by archetype, full scouting profile. Plus benchmarks, Intelligence profiles, chemistry and all definitions.</td><td>~100 KB</td></tr>
+    <tr><td><code>/data/matches.json</code><br><span class="muted">also <code>/api/matches</code></span></td><td>Every tracked match, newest first, with every human player’s stats.</td><td>~200 KB</td></tr>
   </tbody>
 </table>
 <p class="muted">All addresses are on <code>https://clubsmadrasfc.netlify.app</code>. Plain GET, JSON, CORS open, cached for up to about 5 minutes. Player ids are EA gamertags; match ids are EA’s match ids.</p>
@@ -60,6 +60,8 @@
     <tr><td><code>players[].tracked</code></td><td>Totals from tracked matches.</td></tr>
     <tr><td><code>players[].career_ea</code> · <code>before_tracking</code></td><td>EA’s career totals for this club, and those minus tracked games.</td></tr>
     <tr><td><code>players[].scouting</code></td><td>Player DNA, styles, strengths, weaknesses, position fit, tactical fit, development, rating trend.</td></tr>
+    <tr><td><code>benchmarks</code></td><td>Midfield and forward tables: dribbles, carries, players beaten, second assists, forward and sideways/backward share and accuracy, interceptions (per 90), raw counts, and the group average of players with 5+ games.</td></tr>
+    <tr><td><code>intelligence</code></td><td>One profile per player, as on the site’s Intelligence page: what the stats show, strengths, areas for review, tactical hypothesis, role to test, development, confidence. Hypotheses are suggestions to test, not findings.</td></tr>
     <tr><td><code>chemistry</code></td><td>Pairs (5+ games together) with lift, and exact forward / midfield units (3+ games).</td></tr>
     <tr><td><code>forecast_check</code></td><td>Whether any model beats the plain average at predicting goals, assists, passes, tackles, rating and wins.</td></tr>
     <tr><td><code>matches[]</code></td><td>Date, type, opponent (with EA skill rating), score, result, forfeit, number of human players, and each player’s stats, position and archetype.</td></tr>
@@ -90,7 +92,7 @@
 
 <h2>Example (shortened)</h2>
 <pre><code>{
-  "calculation_version": "2026-12-07.1",
+  "calculation_version": "2026-12-13.1",
   "last_updated": "2026-12-07T16:39:00.000Z",
   "tracked": { "played": 102, "won": 52, "drawn": 12, "lost": 38, "goals_for": 276, "goals_against": 242, "win_pct": 0.51 },
   "players": [{

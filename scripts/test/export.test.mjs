@@ -54,3 +54,12 @@ test('export: scouting carries comparison group, sample size, sources; excluded 
   for (const bad of ['possWon', 'possLost', 'shotsOnTarget', 'shotAcc', 'github_pat', 'ghp_', 'token']) assert.ok(!txt.includes(bad), bad);
   assert.ok(full.metadata.limitations.length >= 5);
 });
+
+test('export: benchmarks and intelligence profiles come from the same code as the site', async () => {
+  const { full } = EX.build(fixture());
+  assert.ok(full.benchmarks.midfielder.players.length >= 2);
+  const ann = full.benchmarks.midfielder.players.find((r) => r.player === 'ann');
+  assert.ok('carriesPer90' in ann && 'sbPct' in ann && ann.passes_sideways);
+  assert.ok(full.intelligence.some((x) => x.player === 'ann' && Array.isArray(x.strengths) && x.hypothesis_note));
+  assert.ok(!/possLost|possession lost/i.test(JSON.stringify(full.intelligence)));
+});

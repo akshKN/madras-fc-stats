@@ -11,8 +11,9 @@ import * as H from '../site/history.js';
 import * as SC from '../site/scouting.js';
 import * as EV from '../site/eventlog.js';
 import * as X from '../site/experiments.js';
+import * as I from '../site/intel.js';
 
-export const CALCULATION_VERSION = '2026-12-07.1';
+export const CALCULATION_VERSION = '2026-12-13.1';
 export const PUBLIC_BASE = 'https://clubsmadrasfc.netlify.app';
 const TZ = 'America/Chicago';
 
@@ -47,6 +48,8 @@ function metadata() {
     tactical_fit: Object.fromEntries(Object.entries(SC.TACTICS).map(([k, t]) => [k, { label: t.label, metric_weights: t.w, measures: t.desc }])),
     position_fit_templates: Object.fromEntries(Object.entries(SC.ROLE_FIT).map(([k, t]) => [k, { label: t.label, dimension_weights: t.w }])),
     archetypes: Object.fromEntries(Object.entries(A.ARCHETYPES).map(([k, v]) => [k, v])),
+    benchmark_columns: Object.fromEntries(I.COLUMNS.map((c) => [c.key, { label: c.label, source: c.checked ? 'verified' : 'decoded', higher_is_better: c.good === 0 ? null : c.good === 1 }])),
+    intelligence: `Generated with the same rules for every player. Strengths and areas for review are measured (a unique highest/lowest value among players with ${I.MIN_GAMES}+ games in the position, or a scouting score well above/below the position average). The tactical hypothesis and role to test are suggestions to try, not findings: EA records no movement, pressure, exact positions or formation. Ties are never called highest or lowest.`,
     normalization: {
       per_90: 'Counts are scaled to a full 90-minute match using the seconds each player was actually on the pitch.',
       scores: 'Scores run 0–100. 50 = the minutes-weighted average of the comparison group. score = 50 + 18 × z × shrink, clamped to 0–100, where z = (player value − group mean) ÷ group spread.',
@@ -55,6 +58,7 @@ function metadata() {
       evidence_levels: 'strong = 15+ games in the role; moderate = 5–14; too few = under 5.',
       forecasts: `Walk-forward test on the last ${Math.round(SC.TEST_SHARE * 100)}% of matches, each predicted only from earlier games. A model is used only if it cuts the plain average's error by ${Math.round(SC.MIN_GAIN * 100)}%+.`,
     },
+    pass_direction: 'Decoded codes 30–35: forward completed/failed (30/31), backward (32/33), sideways (34/35). Shares use attempts (completed + failed). Sideways/backward accuracy shows reset reliability, not overall ball security.',
     excluded_stats: {
       possession_won_and_lost: 'EA event codes 105–110 did not match the in-game Player Performance screen for any of 5 players checked, so they are not used.',
       shots_on_target: 'EA event code 217 did not match the in-game screen, so it is not used.',
@@ -199,12 +203,37 @@ export function build(d, { now = Date.now() } = {}) {
     leak_note: SC.LEAK_NOTE,
   } : { ready: false, matches_needed: fc.need };
 
+  const benchRow = (r) => ({ player: r.name, games: r.apps, minutes: r.mins, in_group_average: r.eligible,
+    ...Object.fromEntries(I.COLUMNS.map((c) => [c.key, r2(r[c.key])])),
+    carries: r.carries, dribbles: r.dribblesCompleted, players_beaten: r.beatTotal, second_assists: r.secondAssists, interceptions: r.interceptions,
+    passes_forward: { completed: r.fwdCompleted, failed: r.fwdFailed, accuracy: r2(r.fwdPct) },
+    passes_sideways: { completed: r.sideCompleted, failed: r.sideFailed, accuracy: r2(r.sidePct) },
+    passes_backward: { completed: r.backCompleted, failed: r.backFailed, accuracy: r2(r.backPct) } });
+  const benchmarks = Object.fromEntries(I.BENCH_ROLES.map((role) => {
+    const rows = I.benchmarks(matches, d.events, role);
+    const elig = rows.filter((r) => r.eligible);
+    const avg = Object.fromEntries(I.COLUMNS.map((c) => { const xs = elig.map((r) => r[c.key]).filter((v) => v != null); return [c.key, xs.length ? r2(xs.reduce((a, b) => a + b, 0) / xs.length) : null]; }));
+    return [role, { min_games_for_average: I.MIN_GAMES, group_average: avg, players: rows.map(benchRow) }];
+  }));
+  const intelligence = [...rep.players.values()].filter((p) => p.apps >= 2).map((p) => {
+    const pr = I.profile(matches, d.events, rep, p.name);
+    if (!pr) return null;
+    const items = (xs) => xs.map((x) => ({ statement: x.text, source: x.checked ? 'ea_or_verified' : 'includes_decoded' }));
+    return {
+      player: pr.name, main_position: pr.primary, evidence: pr.evidence.level, games_by_position: pr.confidence.gamesByRole,
+      what_the_stats_show: [pr.headline, pr.direction].filter(Boolean),
+      strengths: items(pr.strengths), areas_for_review: items(pr.review),
+      tactical_hypothesis: pr.hypothesis, role_to_test: pr.roleToTest, hypothesis_note: 'A suggestion to test, not a finding.',
+      development: { changes: pr.development.changes.map((c) => c.text), games_needed: pr.development.needMore || null, track: pr.development.track },
+      confidence: pr.confidence.note,
+    };
+  }).filter(Boolean);
   const matchList = matches.map(matchOut);
-  const full = { ...summary, players, chemistry, forecast_check: forecasts, matches: matchList, metadata: metadata() };
+  const full = { ...summary, players, benchmarks, intelligence, chemistry, forecast_check: forecasts, matches: matchList, metadata: metadata() };
   return {
     full,
     summary,
-    players: { ...meta, players, chemistry, metadata: metadata() },
+    players: { ...meta, players, benchmarks, intelligence, chemistry, metadata: metadata() },
     matches: { ...meta, matches: matchList },
   };
 }
