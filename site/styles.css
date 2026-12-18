@@ -197,6 +197,8 @@ button.pname:hover, button.pname:focus-visible { color: var(--accent-text); outl
 table { border-collapse: collapse; width: 100%; font-size: .86rem; }
 th, td { padding: 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
 th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+/* cover the scroll area's left padding so scrolled numbers don't show beside the frozen name column */
+th:first-child::before, td:first-child::before { content: ''; position: absolute; top: 0; bottom: 0; right: 100%; width: 17px; background: var(--surface); }
 th { color: var(--muted); font-weight: 600; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
 th button { background: none; border: 0; padding: 4px 0; cursor: pointer; text-transform: inherit; letter-spacing: inherit; font-weight: inherit; color: inherit; }
 th[aria-sort] button { color: var(--accent-text); }
@@ -287,7 +289,8 @@ textarea#recap-text { width: 100%; background: var(--surface-2); border: 1px sol
 .src-tag { flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
 .src-tag.decoded { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent-text) 45%, transparent); }
 .src-tag.unverified { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
-tr.faint td { opacity: .55; }
+tr.faint td:not(:first-child) { opacity: .55; }
+tr.faint td:first-child > * { opacity: .55; }
 .segs + .segs { margin-top: -4px; }
 details.adv > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px; min-height: 52px; cursor: pointer; }
 details.adv > summary::-webkit-details-marker { display: none; }
@@ -315,7 +318,7 @@ details.adv[open] .chev { transform: rotate(90deg); }
 .tw::after { content: ''; position: absolute; top: 0; right: -16px; bottom: 0; width: 36px; pointer-events: none; background: linear-gradient(90deg, transparent, var(--surface)); opacity: 1; transition: opacity .2s; }
 .tw.end::after { opacity: 0; }
 tr.me td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-tr.me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+tr.me td:first-child { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
 .rank { color: var(--accent-text); font-weight: 700; margin-left: 4px; }
 
 .leads { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px 4px; scrollbar-width: none; }
