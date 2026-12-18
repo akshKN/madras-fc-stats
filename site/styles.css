@@ -443,3 +443,11 @@ h3.sub { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; co
 .legend .nw { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
 .legend .lg.solid { border-top: 3px solid var(--muted); }
 .legend .lg.r10 { border-top-width: 3px; }
+/* Player review export */
+.rv-btns { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.rv-btns .k { margin-right: auto; font-weight: 600; }
+.rv-viewer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); }
+.rv-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); border-bottom: 1px solid var(--border); background: var(--surface); }
+.rv-bar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.rv-bar .accentbtn { background: var(--accent); color: var(--accent-ink, #111); border-color: transparent; }
+.rv-viewer iframe { flex: 1; width: 100%; border: 0; background: #eceef1; }

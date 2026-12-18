@@ -8,6 +8,7 @@ import * as SC from './scouting.js';
 import * as EV from './eventlog.js';
 import * as I from './intel.js';
 import * as P from './patterns.js';
+import * as RV from './review.js';
 
 const cfg = window.MFC_CONFIG || {};
 const TZ = cfg.timeZone || 'America/Chicago';
@@ -961,6 +962,41 @@ function viewProfile(name) {
     ${footerHTML()}`;
 }
 
+/* ---------------- player review export ---------------- */
+function reviewRangeLabel() {
+  const f = state.af, parts = [];
+  if (f.range !== 'all') parts.push(`last ${f.range} matches`);
+  if (f.from || f.to) parts.push(`${f.from || '…'} to ${f.to || '…'}`);
+  if (f.humans !== 'all') parts.push(`${f.humans}-human games`);
+  return parts.length ? `Filtered: ${parts.join(', ')}` : 'All tracked games';
+}
+function openReview(name, mode) {
+  const ms = filteredMatches(D.matches);
+  const fmtDate = (t) => new Date(t * 1000).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' });
+  const opts = { matches: ms, events: D.events, name, mode, club: cfg.clubName || 'Madras FC', rangeLabel: reviewRangeLabel(), fmtDate };
+  let html;
+  try { html = RV.build({ ...opts, embedded: true }); } catch (e) { toast(`Couldn’t build the review: ${e.message}`, 6000); return; }
+  const v = document.createElement('div');
+  v.className = 'rv-viewer';
+  v.innerHTML = `<div class="rv-bar"><button type="button" class="chip-btn press" data-rv="close">Close</button><b>${esc(name)} · ${mode === 'full' ? 'full' : 'short'} review</b>
+    <button type="button" class="chip-btn press" data-rv="tab">Open in tab</button><button type="button" class="chip-btn press accentbtn" data-rv="print">Save PDF</button></div><iframe title="Player review"></iframe>`;
+  document.body.appendChild(v);
+  document.body.classList.add('locked');
+  const frame = v.querySelector('iframe');
+  frame.srcdoc = html;
+  v.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-rv]')?.dataset.rv;
+    if (a === 'close') { v.remove(); document.body.classList.remove('locked'); }
+    if (a === 'print') { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { toast('Use “Open in tab”, then print or share as PDF.', 4000); } }
+    if (a === 'tab') {
+      const url = URL.createObjectURL(new Blob([RV.build(opts)], { type: 'text/html' }));
+      const w = window.open(url, '_blank');
+      if (!w) toast('Your browser blocked the new tab. Use Save PDF instead.', 4000);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  });
+}
+
 /* ---------------- sheets (theme picker, weekly recap) ---------------- */
 const modal = $('modal');
 function openSheet(html) {
@@ -1253,7 +1289,9 @@ function intelHTML() {
   return `${segs}
     <section class="card pad rise"><div class="card-head"><h2>${esc(pr.name)}</h2>${evBadge(pr.evidence)}</div>${pick}
       <p class="k" style="margin:0">${pr.primary ? `Main position: <b>${ROLE_TITLE[pr.primary] || pr.primary}</b> · ` : ''}${pr.confidence.gamesByRole.midfielder} midfield, ${pr.confidence.gamesByRole.forward} forward games in this range · ${esc(pr.confidence.note)}</p>
-      ${pr.roleToTest ? `<p class="roletest">Role to test: <b>${esc(pr.roleToTest)}</b> <span class="k">(hypothesis)</span></p>` : ''}</section>
+      ${pr.roleToTest ? `<p class="roletest">Role to test: <b>${esc(pr.roleToTest)}</b> <span class="k">(hypothesis)</span></p>` : ''}
+      <div class="rv-btns"><span class="k">Player review</span><button type="button" class="chip-btn press" data-review="short" data-player="${esc(pr.name)}">Short</button><button type="button" class="chip-btn press" data-review="full" data-player="${esc(pr.name)}">Full</button></div>
+      <p class="k" style="margin:4px 0 0">Uses the date and squad filters above. Save as PDF from the review.</p></section>
     <section class="card pad rise"><div class="card-head"><h2>Positional benchmarks</h2></div>${benchRows}<p class="note">${BENCH_NOTE}</p></section>
     <section class="card pad rise"><div class="card-head"><h2>What the stats show</h2><span class="muted small">measured</span></div>
       ${pr.headline ? `<p>${esc(pr.headline)}</p>` : `<p class="k">Fewer than ${I.MIN_GAMES} games in any position.</p>`}${pr.direction ? `<p>${esc(pr.direction)}</p>` : ''}</section>
@@ -1614,6 +1652,8 @@ document.addEventListener('click', (e) => {
   // which would otherwise swallow every tap.
   const el = (sel) => { const m = e.target.closest?.(sel); return m && m !== document.documentElement && m !== document.body ? m : null; };
   if (el('[data-close]')) { closeSheet(); return; }
+  const rv = el('[data-review]');
+  if (rv) { openReview(rv.dataset.player, rv.dataset.review); return; }
   const nav = el('a[href^="#"]');
   if (nav) { e.preventDefault(); closeSheet(); go(nav.getAttribute('href').slice(1) || 'home'); return; }
   const player = el('.js-player');
