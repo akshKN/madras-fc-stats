@@ -7,6 +7,7 @@ import * as H from './history.js';
 import * as SC from './scouting.js';
 import * as EV from './eventlog.js';
 import * as I from './intel.js';
+import * as P from './patterns.js';
 
 const cfg = window.MFC_CONFIG || {};
 const TZ = cfg.timeZone || 'America/Chicago';
@@ -281,7 +282,15 @@ function renderBanner() {
   const out = [];
   if (st?.lastSuccess) {
     const hrs = (NOW - st.lastSuccess) / 3.6e6;
-    if (hrs > (cfg.pollEveryHours || 2) * 4) out.push(`<div class="warn"><span>Stats haven't refreshed in ${Math.round(hrs)} hours — EA may be blocking the updater. Recent matches will appear once it recovers (as long as fewer than 10 are played in the meantime).</span></div>`);
+    if (hrs > (cfg.pollEveryHours || 2) * 4) {
+      // lastRun = when the updater last ran at all; lastSuccess = when it last got data from EA.
+      const ranHrs = st.lastRun ? (NOW - st.lastRun) / 3.6e6 : hrs;
+      const why = ranHrs > (cfg.pollEveryHours || 2) * 2
+        ? `the updater hasn’t run for ${Math.round(ranHrs)} hours (GitHub sometimes skips its scheduled runs)`
+        : 'the updater is running but EA isn’t returning data';
+      const fix = isEditor() ? ' Tap “Fetch new games from EA” on the Matches tab to update now.' : ' An editor can update it from the Matches tab.';
+      out.push(`<div class="warn"><span>Stats haven't refreshed in ${Math.round(hrs)} hours: ${why}.${fix} Matches still come in once it runs, as long as fewer than 10 are played in between.</span></div>`);
+    }
   } else if (st && st.ok === false) {
     out.push(`<div class="warn"><span>The updater hasn't managed to reach EA yet.</span></div>`);
   }
@@ -611,6 +620,9 @@ function viewAnalyticsInner(total) {
       <table class="cmp"><tbody>${rows}</tbody></table>
       ${warn}<p class="note">Highlighted = better. Per-90 stats use actual minutes. Through balls, dribbles, interceptions and conversion are decoded from EA’s hidden event codes.</p></section>
     ${rolesSectionHTML()}
+    ${resultPatternsHTML()}
+    ${teamBandsHTML()}
+    ${distributionHTML()}
     ${archetypeSquadHTML()}
     <section class="card pad rise"><div class="card-head"><h2>Results by squad size</h2><span class="muted small">how many of us played</span></div>
       ${hcRows ? `<ul class="list">${hcRows}</ul>` : '<p class="empty">No data yet.</p>'}</section>
@@ -1084,6 +1096,126 @@ async function evAction(btn) {
 }
 
 
+
+/* ---------------- COLLECTIVE PATTERNS (Players & team) ---------------- */
+const pfmt = (v, f) => (v == null || !Number.isFinite(v) ? '–' : f === 'pct' ? `${(v * 100).toFixed(1)}%` : f === 'f1' ? v.toFixed(1) : v.toFixed(2));
+const dmark = (d) => (d ? '<sup class="src-mark d">D</sup>' : '');
+const BAND_LABEL = { stronger: 'Stronger opponents', comparable: 'Comparable', weaker: 'Weaker opponents' };
+
+function distributionHTML() {
+  const roles = ['midfielder', 'forward'].map((role) => {
+    const rows = P.distribution(D.matches, D.events, role);
+    if (!rows.length) return '';
+    const tr = (r) => `<tr class="${r.eligible ? '' : 'faint'}"><td>${plink(r.name)}</td><td class="num">${r.apps}</td><td class="num">${pfmt(r.attPer90, 'f1')}</td><td class="num">${pfmt(r.compPer90, 'f1')}</td><td class="num">${pfmt(r.failPer90, 'f1')}</td>
+      <td class="num">${pfmt(r.passPct, 'pct')}${r.lowVolume ? ' <span class="k">low vol.</span>' : ''}</td><td class="num">${pfmt(r.shareOfPosition, 'pct')}</td>
+      <td class="num">${pfmt(r.fwdPer90, 'f1')} · ${pfmt(r.fwdPct, 'pct')}</td><td class="num">${pfmt(r.sbPer90, 'f1')} · ${pfmt(r.sbPct, 'pct')}</td>
+      <td class="num">${pfmt(r.carriesPerPass, 'f2')}</td><td class="num">${pfmt(r.throughPerPass, 'f2')}</td><td class="num">${pfmt(r.beatenPerCarry, 'f2')}</td><td class="num">${pfmt(r.secondAstPer90, 'f2')}</td></tr>`;
+    return `<h3 class="sub">${role === 'midfielder' ? 'Midfield' : 'Forward'}</h3><div class="table-wrap"><table class="bench"><thead><tr><th>Player</th><th>GP</th><th>Att/90</th><th>Cmp/90</th><th>Fail/90</th><th>Acc.</th><th>Share</th><th>Fwd/90 · acc${dmark(1)}</th><th>S/B/90 · acc${dmark(1)}</th><th>Carry/pass${dmark(1)}</th><th>Thru/pass${dmark(1)}</th><th>Beat/carry${dmark(1)}</th><th>2A/90${dmark(1)}</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
+  }).join('');
+  return `<section class="card pad rise"><div class="card-head"><h2>Distribution</h2><span class="muted small">volume and efficiency together</span></div>${roles}
+    <p class="note"><b>Share</b> = the player’s completed passes ÷ all completed passes by players in that position in the same matches, so accuracy is read next to how much of the passing they do. <b>low vol.</b> = under half the position’s typical attempts. <b>Carry/pass, Thru/pass, Beat/carry</b> are descriptive ratios (tendencies), not success rates: EA’s counters aren’t linked events. A failed pass isn’t counted as a possession loss. Accuracies pool completions and attempts. Faded: under ${P.MIN_GAMES} games.</p></section>`;
+}
+
+function teamBandsHTML() {
+  const t = P.teamBands(D.matches, D.events);
+  const cols = P.BANDS.map((b) => t.bands[b]);
+  const row = (label, f, fmt, dec) => `<tr><td>${label}${dmark(dec)}</td>${cols.map((c) => `<td class="num">${c.n ? pfmt(f(c), fmt) : '–'}</td>`).join('')}</tr>`;
+  return `<section class="card pad rise"><div class="card-head"><h2>By opponent strength</h2><span class="muted small">EA skill rating gap</span></div>
+    <div class="table-wrap"><table class="bench"><thead><tr><th></th>${P.BANDS.map((b) => `<th>${esc(BAND_LABEL[b])}</th>`).join('')}</tr></thead><tbody>
+      <tr><td>Matches</td>${cols.map((c) => `<td class="num">${c.n}</td>`).join('')}</tr>
+      ${row('Win rate', (c) => c.winPct, 'pct')}${row('Points per game', (c) => c.ppg, 'f2')}${row('Goal difference per game', (c) => c.gdPerGame, 'f2')}
+      ${row('Goals for / game', (c) => c.gfPerGame, 'f2')}${row('Goals against / game', (c) => c.gaPerGame, 'f2')}
+      ${row('Team pass accuracy', (c) => c.avg.passPct, 'pct')}${row('Shots per match', (c) => c.avg.shots, 'f1')}${row('Shot conversion', (c) => c.avg.conversion, 'pct')}
+      ${row('Carries per pass attempt', (c) => c.avg.carriesPerPass, 'f2', 1)}${row('Sideways/backward share', (c) => c.avg.sbShare, 'pct', 1)}${row('Through balls per match', (c) => c.avg.throughBalls, 'f1', 1)}
+      ${row('Tackles won per match', (c) => c.avg.tackles, 'f1')}${row('Interceptions per match', (c) => c.avg.interceptions, 'f1', 1)}
+    </tbody></table></div>
+    <p class="note">Stronger / weaker = opponent rated more than ${P.BAND_GAP} points above / below our rating going into the match (our previous match’s rating, so the result itself isn’t counted). The opponent’s rating is looked up just after the match, so it already includes that one result. ${t.unrated} match${t.unrated === 1 ? '' : 'es'} without a rating left out.</p></section>`;
+}
+
+function resultPatternsHTML() {
+  const rp = P.resultPatterns(D.matches, D.events);
+  if (rp.n < 20) return `<section class="card pad rise"><div class="card-head"><h2>What goes with winning</h2></div><p class="empty">Needs at least 20 matches in this range (${rp.n} now).</p></section>`;
+  const R = ['W', 'D', 'L'];
+  const wdl = P.TEAM_METRICS.map((m) => `<tr><td>${esc(m.label)}${dmark(m.decoded)}</td>${R.map((r) => `<td class="num">${rp.byResult[r].n ? pfmt(rp.byResult[r].avg[m.key], m.fmt) : '–'}</td>`).join('')}</tr>`).join('');
+  const word = { strong: 'Strong', moderate: 'Moderate', weak: 'Weak', unclear: 'Unclear', none: '–' };
+  const assoc = rp.assoc.map((a) => `<li class="block${a.strength === 'unclear' ? ' faint' : ''}"><div class="row-between"><span>${esc(a.label)}${dmark(a.decoded)}${a.outcomeLinked ? ' <span class="k">(partly the result itself)</span>' : ''}</span><span class="v num">${a.r == null ? '–' : `${a.r > 0 ? '+' : ''}${a.r.toFixed(2)}`}</span></div>
+    <div class="k">${word[a.strength]} ${a.r > 0 ? 'link with more points' : a.r < 0 ? 'link with fewer points' : ''} · after accounting for opponent strength: ${a.withinBands == null ? '–' : `${a.withinBands > 0 ? '+' : ''}${a.withinBands.toFixed(2)} (${word[a.withinStrength].toLowerCase()})`} · ${a.n} matches</div></li>`).join('');
+  const get = (k) => rp.assoc.find((a) => a.key === k);
+  const q = (title, a, lowerIsWorse) => { if (!a || a.r == null) return ''; const dir = a.r > 0 ? 'more' : 'less'; return `<li><b>${title}</b> ${a.strength === 'unclear' ? `No clear link (r ${a.r.toFixed(2)}).` : `${a.strength === 'weak' ? 'Weakly' : a.strength === 'moderate' ? 'Moderately' : 'Strongly'}: matches with ${dir} ${lowerIsWorse} tended to earn more points (r ${a.r > 0 ? '+' : ''}${a.r.toFixed(2)}; ${a.withinStrength === 'unclear' ? 'the link mostly disappears once opponent strength is accounted for' : `still ${a.withinStrength} after accounting for opponent strength`}).`}</li>`; };
+  const cb = rp.conversionByBand;
+  return `<section class="card pad rise"><div class="card-head"><h2>What goes with winning</h2><span class="muted small">${rp.n} matches · associations</span></div>
+    <ul class="bul qa">
+      ${q('Does more carrying go with worse results?', get('carriesPerPass'), 'carrying relative to passing')}
+      ${q('Does more recycling go with better results?', get('sbShare'), 'sideways/backward passing')}
+      <li><b>Does attacking efficiency drop against stronger teams?</b> Conversion ${pfmt(cb.stronger.conversion, 'pct')} vs stronger, ${pfmt(cb.comparable.conversion, 'pct')} vs comparable, ${pfmt(cb.weaker.conversion, 'pct')} vs weaker; shots per match ${pfmt(cb.stronger.shots, 'f1')} / ${pfmt(cb.comparable.shots, 'f1')} / ${pfmt(cb.weaker.shots, 'f1')}.</li>
+      ${q('Does squad size matter?', get('humans'), 'human players')}
+    </ul>
+    <h3 class="sub">Average per match by result</h3>
+    <div class="table-wrap"><table class="bench"><thead><tr><th></th><th>Wins (${rp.byResult.W.n})</th><th>Draws (${rp.byResult.D.n})</th><th>Losses (${rp.byResult.L.n})</th></tr></thead><tbody>${wdl}</tbody></table></div>
+    <h3 class="sub">Link with points, strongest first</h3><ul class="list">${assoc}</ul>
+    <p class="note">r is a rank correlation between the metric and points (3 / 1 / 0) across matches: +1 always together, 0 no link. “Unclear” = could easily be chance with this many matches. These are associations, not causes, and they can run backwards: a team that’s already winning or losing may pass, carry or shoot differently because of the score. EA doesn’t record when goals happened, so match state can’t be separated out.</p></section>`;
+}
+
+/* ---------------- Intelligence: per-player patterns ---------------- */
+function playerBandsHTML(name, role) {
+  if (!role) return '';
+  const pb = P.playerBands(D.matches, D.events, name, role);
+  const cols = P.BANDS.map((b) => pb.bands[b]);
+  const rows = P.PLAYER_METRICS.map((m) => `<tr><td>${esc(m.label)}${dmark(m.decoded)}</td>${cols.map((c) => `<td class="num${c.n < P.MIN_GAMES ? ' faintc' : ''}">${c.n ? pfmt(c[m.key], m.fmt) : '–'}</td>`).join('')}<td class="num">${pfmt(pb.all[m.key], m.fmt)}</td></tr>`).join('');
+  const sum = pb.bands.stronger.n < P.MIN_GAMES ? `<p class="k">Only ${pb.bands.stronger.n} games against stronger teams in this position, so no verdict on what holds up.</p>`
+    : `<p>${pb.holdsUp.length ? `Holds up against stronger teams: ${pb.holdsUp.slice(0, 3).map((x) => `${x.label.toLowerCase()} (${x.rel >= 0 ? '+' : ''}${Math.round(x.rel * 100)}%)`).join(', ')}.` : 'Nothing holds its level against stronger teams.'} ${pb.dropsOff.length ? `Drops off: ${pb.dropsOff.slice(0, 3).map((x) => `${x.label.toLowerCase()} (${Math.round(x.rel * 100)}%)`).join(', ')}.` : ''}</p>`;
+  return `<section class="card pad rise"><div class="card-head"><h2>By opponent strength</h2><span class="muted small">${ROLE_TITLE[role] || role} games</span></div>${sum}
+    <div class="table-wrap"><table class="bench"><thead><tr><th></th><th>Stronger (${cols[0].n})</th><th>Comparable (${cols[1].n})</th><th>Weaker (${cols[2].n})</th><th>All</th></tr></thead><tbody>
+    <tr><td>Win rate</td>${cols.map((c) => `<td class="num">${c.n ? pfmt(c.winPct, 'pct') : '–'}</td>`).join('')}<td class="num">${pfmt(pb.all.winPct, 'pct')}</td></tr>${rows}</tbody></table></div>
+    <p class="note">“Holds up” = within 5% of the player’s own overall level (or better); “drops off” = 15% or more below. Faded cells: under ${P.MIN_GAMES} games.</p></section>`;
+}
+
+function withWithoutHTML(name, role) {
+  if (!role) return '';
+  const list = P.withWithout(D.matches, D.events, name, role);
+  if (!list.length) return '';
+  const delta = (a, b, f) => (a == null || b == null ? '–' : `${pfmt(a, f)} <span class="k">vs ${pfmt(b, f)}</span>`);
+  const items = list.map((x) => `<li class="block${x.reliable ? '' : ' faint'}"><div class="row-between"><b>${esc(x.mate)}</b><span class="k num">${x.with.n} with · ${x.without.n} without</span></div>
+    ${x.reliable ? `<div class="wwgrid num">
+      <span>Points/game</span><span>${delta(x.with.ppg, x.without.ppg, 'f2')}</span>
+      <span>Team GF–GA/game</span><span>${pfmt(x.with.gfPerGame, 'f1')}–${pfmt(x.with.gaPerGame, 'f1')} <span class="k">vs ${pfmt(x.without.gfPerGame, 'f1')}–${pfmt(x.without.gaPerGame, 'f1')}</span></span>
+      <span>Passes/90 · acc.</span><span>${pfmt(x.with.passesPer90, 'f1')} · ${pfmt(x.with.passPct, 'pct')} <span class="k">vs ${pfmt(x.without.passesPer90, 'f1')} · ${pfmt(x.without.passPct, 'pct')}</span></span>
+      <span>Carries/90${dmark(1)}</span><span>${delta(x.with.carriesPer90, x.without.carriesPer90, 'f1')}</span>
+      <span>Fwd · S/B share${dmark(1)}</span><span>${pfmt(x.with.fwdShare, 'pct')} · ${pfmt(x.with.sbShare, 'pct')} <span class="k">vs ${pfmt(x.without.fwdShare, 'pct')} · ${pfmt(x.without.sbShare, 'pct')}</span></span>
+      <span>G+A/90</span><span>${delta(x.with.gaPer90, x.without.gaPer90, 'f2')}</span>
+      <span>Tkl+Int/90${dmark(1)}</span><span>${delta(x.with.defPer90, x.without.defPer90, 'f2')}</span>
+    </div>${x.notes.length ? `<div class="k warnline">Not like-for-like: ${esc(x.notes.join('; '))}.</div>` : ''}` : `<div class="k">Too few games ${x.without.n < P.MIN_GAMES ? 'apart' : 'together'} to compare (needs ${P.MIN_GAMES}+ each).</div>`}</li>`).join('');
+  return `<section class="card pad rise"><div class="card-head"><h2>With and without teammates</h2><span class="muted small">${esc(name)}’s own numbers</span></div>
+    <ul class="list">${items}</ul>
+    <p class="note">${esc(name)}’s numbers in ${ROLE_TITLE[role]?.toLowerCase() || role} games when each teammate played vs didn’t. Differences in squad size or opponent strength between the two groups are flagged, because they can explain a change on their own. Associations only: they can suggest who complements whom, not prove it.</p></section>`;
+}
+
+function sparkSVG(m) {
+  const xs = m.values; if (xs.length < 5) return '';
+  const W = 320, H = 90, pad = 6;
+  const lo = Math.min(...xs), hi = Math.max(...xs), span = hi - lo || 1;
+  const x = (i) => pad + (i / (xs.length - 1)) * (W - 2 * pad), y = (v) => H - pad - ((v - lo) / span) * (H - 2 * pad);
+  const line = (arr) => arr.map((v, i) => (v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)).filter(Boolean).join(' ');
+  const by = y(m.baseline);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.label)}: each game, 5-game and 10-game averages, and the overall baseline">
+    <line x1="${pad}" x2="${W - pad}" y1="${by.toFixed(1)}" y2="${by.toFixed(1)}" class="sp-base"/>
+    ${xs.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="1.6" class="sp-dot"/>`).join('')}
+    <polyline points="${line(m.roll5)}" class="sp-r5"/><polyline points="${line(m.roll10)}" class="sp-r10"/></svg>`;
+}
+
+function trendsHTML(name, role) {
+  if (!role) return '';
+  const t = P.trends(D.matches, D.events, name, role);
+  if (t.games < 5) return '';
+  const cards = t.metrics.filter((m) => m.n >= 5).map((m) => `<div class="trend">
+      <div class="row-between"><b>${esc(m.label)}${dmark(m.decoded)}</b>${m.sustained ? `<span class="evb ${m.sustained.direction === 'up' ? 'strong' : 'low'}">${m.sustained.direction === 'up' ? '▲ sustained rise' : '▼ sustained drop'}</span>` : '<span class="k">no sustained change</span>'}</div>
+      ${sparkSVG(m)}
+      <div class="k num">Baseline ${pfmt(m.baseline, m.fmt)} (± ${pfmt(m.spread, m.fmt)}) · last 5: ${pfmt(m.windows[5], m.fmt)} · last 10: ${pfmt(m.windows[10], m.fmt)} · last 20: ${pfmt(m.windows[20], m.fmt)}</div></div>`).join('');
+  return `<section class="card pad rise"><div class="card-head"><h2>Form trends</h2><span class="muted small">${t.games} ${ROLE_TITLE[role]?.toLowerCase() || role} games</span></div>
+    <div class="legend k"><span class="lg r10"></span>10-game average <span class="lg r5"></span>5-game average <span class="lg base"></span>overall baseline · dots = single games</div>${cards}
+    <p class="note">A “sustained” change needs at least 20 games and means the last 10 games differ from everything before by about two standard errors or more, so one big match can’t trigger it. ± = typical game-to-game spread.</p></section>`;
+}
+
 /* ---------------- PLAYER INTELLIGENCE ---------------- */
 const ROLE_TITLE = { midfielder: 'Midfield', forward: 'Forward' };
 function benchTableHTML(rows, highlight) {
@@ -1126,6 +1258,9 @@ function intelHTML() {
     <section class="card pad rise"><div class="card-head"><h2>What the stats show</h2><span class="muted small">measured</span></div>
       ${pr.headline ? `<p>${esc(pr.headline)}</p>` : `<p class="k">Fewer than ${I.MIN_GAMES} games in any position.</p>`}${pr.direction ? `<p>${esc(pr.direction)}</p>` : ''}</section>
     <section class="card pad rise"><div class="card-head"><h2>Passing direction</h2><span class="muted small">share of passes · accuracy</span></div>${dir || '<p class="k">No direction data.</p>'}<p class="note">Decoded (codes 30–35). Sideways/backward accuracy shows reset reliability, not overall ball security.</p></section>
+    ${playerBandsHTML(pr.name, pr.primary)}
+    ${withWithoutHTML(pr.name, pr.primary)}
+    ${trendsHTML(pr.name, pr.primary)}
     <section class="card pad rise"><div class="card-head"><h2>Strengths</h2><span class="muted small">measured</span></div>${ul(pr.strengths, pr.headline ? 'Nothing clearly above the position average yet.' : 'Needs more games.')}</section>
     <section class="card pad rise"><div class="card-head"><h2>Areas for review</h2><span class="muted small">measured</span></div>${ul(pr.review, pr.headline ? 'Nothing clearly below the position average.' : 'Needs more games.')}
       <p class="note">These counters show what happened, not why. Pressure, support and decision-making aren’t in EA’s data.</p></section>
@@ -1622,6 +1757,7 @@ async function main() {
   }
   renderBanner();
   render();
+  setTimeout(maybeAutoFetch, 1500);
 }
 
 // Re-read the data without reloading the page. fresh=true (the Refresh button) skips GitHub's 5-minute cache.
@@ -1651,22 +1787,35 @@ async function refresh(fresh) {
 
 // Editors only: start the updater on GitHub, wait for it, then reload the data.
 let fetching = false;
-async function fetchGames() {
+async function fetchGames({ auto = false } = {}) {
   if (fetching) return;
-  if (DEMO) { toast('Preview only: on the live site this starts the updater and reloads in about a minute.'); return; }
+  if (DEMO) { toast(auto ? `Preview: on the live site, an editor opening the site now would start the updater, because the data is ${staleHours().toFixed(1)} hours old.` : 'Preview only: on the live site this starts the updater and reloads in about a minute.', auto ? 6000 : 2600); return; }
   fetching = true;
   document.querySelectorAll('[data-fetch]').forEach((b) => { b.disabled = true; b.textContent = 'Fetching…'; });
-  toast('Asking EA for new games — about a minute…', 0);
+  toast(auto ? `Data is ${Math.round(staleHours())} hours old — fetching new games…` : 'Asking EA for new games — about a minute…', 0);
   try {
     const res = await X.runUpdate({ token: store.get('gh'), repo: REPO }, { onTick: (run) => toast(run?.status === 'in_progress' ? 'Updater running — reading EA’s match list…' : 'Waiting for GitHub to start the updater…', 0) });
     if (res === 'done') await refresh(true);
     else toast(res === 'failed' ? 'The updater ran into a problem. The data was left as it was; try again later.' : 'The updater is taking longer than usual. Tap Refresh in a few minutes.');
   } catch (e) {
-    toast(e.message, 7000);
+    // A token without the Actions permission: say so once, then stop trying automatically for a day.
+    if (auto) store.set('autoFetchOff', Date.now() + 864e5);
+    toast(auto ? `Couldn’t fetch new games automatically: ${e.message}` : e.message, 7000);
   } finally {
     fetching = false;
     document.querySelectorAll('[data-fetch]').forEach((b) => { b.disabled = false; b.textContent = 'Fetch new games from EA'; });
   }
+}
+
+// Editors: if the updater hasn't run for 3+ hours, start it when the site is opened (at most every 30 minutes).
+const AUTO_AFTER_H = 3;
+const staleHours = () => { const t = D?.status?.lastRun || D?.status?.lastSuccess; return t ? (Date.now() - t) / 3.6e6 : 0; };
+function maybeAutoFetch() {
+  if (!D || fetching || !isEditor() || staleHours() < AUTO_AFTER_H) return;
+  if (!DEMO && (Number(store.get('autoFetchOff')) || 0) > Date.now()) return;
+  if (Date.now() - (Number(store.get('autoFetchAt')) || 0) < 30 * 60000) return;
+  store.set('autoFetchAt', Date.now());
+  fetchGames({ auto: true });
 }
 
 let toastTimer;
@@ -1680,7 +1829,7 @@ function toast(msg, ms = 2600) {
 
 // Coming back to the app after a while (phone unlocked, tab revisited): pick up new matches on its own.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && D && !refreshing && modal.hidden && Date.now() - NOW > 10 * 60000) refresh(false);
+  if (document.visibilityState === 'visible' && D && !refreshing && modal.hidden && Date.now() - NOW > 10 * 60000) refresh(false).then(maybeAutoFetch);
 });
 main();
 

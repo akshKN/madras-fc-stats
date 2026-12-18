@@ -12,8 +12,9 @@ import * as SC from '../site/scouting.js';
 import * as EV from '../site/eventlog.js';
 import * as X from '../site/experiments.js';
 import * as I from '../site/intel.js';
+import * as P from '../site/patterns.js';
 
-export const CALCULATION_VERSION = '2026-12-13.1';
+export const CALCULATION_VERSION = '2026-12-18.1';
 export const PUBLIC_BASE = 'https://clubsmadrasfc.netlify.app';
 const TZ = 'America/Chicago';
 
@@ -49,6 +50,7 @@ function metadata() {
     position_fit_templates: Object.fromEntries(Object.entries(SC.ROLE_FIT).map(([k, t]) => [k, { label: t.label, dimension_weights: t.w }])),
     archetypes: Object.fromEntries(Object.entries(A.ARCHETYPES).map(([k, v]) => [k, v])),
     benchmark_columns: Object.fromEntries(I.COLUMNS.map((c) => [c.key, { label: c.label, source: c.checked ? 'verified' : 'decoded', higher_is_better: c.good === 0 ? null : c.good === 1 }])),
+    patterns: `Associations, not causes. Opponent bands: stronger/weaker = opponent rated more than ${P.BAND_GAP} points above/below our rating before the match (opponent rating is read just after the match). Links with points are Spearman rank correlations; "unclear" means |t| < 2. Score order (match state) isn't available, so a team that's ahead or behind may play differently because of the score. Sustained trend changes need 20+ games and a gap of about two standard errors.`,
     intelligence: `Generated with the same rules for every player. Strengths and areas for review are measured (a unique highest/lowest value among players with ${I.MIN_GAMES}+ games in the position, or a scouting score well above/below the position average). The tactical hypothesis and role to test are suggestions to try, not findings: EA records no movement, pressure, exact positions or formation. Ties are never called highest or lowest.`,
     normalization: {
       per_90: 'Counts are scaled to a full 90-minute match using the seconds each player was actually on the pitch.',
@@ -228,12 +230,34 @@ export function build(d, { now = Date.now() } = {}) {
       confidence: pr.confidence.note,
     };
   }).filter(Boolean);
+  const r3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
+  const clean = (o) => JSON.parse(JSON.stringify(o, (k, v) => (typeof v === 'number' ? r3(v) : v)));
+  const rp = P.resultPatterns(matches, d.events);
+  const tb = P.teamBands(matches, d.events);
+  const patterns = clean({
+    note: 'Associations, not causes. See metadata.notes.patterns.',
+    by_opponent_strength: { gap_points: P.BAND_GAP, unrated: tb.unrated, bands: tb.bands },
+    by_result: rp.byResult,
+    links_with_points: rp.assoc.map((a) => ({ metric: a.key, label: a.label, r: a.r, strength: a.strength, r_within_opponent_bands: a.withinBands, matches: a.n, decoded: !!a.decoded })),
+    distribution: Object.fromEntries(['midfielder', 'forward', 'defender'].map((role) => [role, P.distribution(matches, d.events, role)])),
+    players: Object.fromEntries(intelligence.map((p) => {
+      const role = rep.players.get(p.player)?.primary || null;
+      if (!role) return [p.player, null];
+      const t = P.trends(matches, d.events, p.player, role);
+      return [p.player, {
+        position: role,
+        by_opponent_strength: P.playerBands(matches, d.events, p.player, role),
+        with_without: P.withWithout(matches, d.events, p.player, role).filter((x) => x.reliable),
+        trends: t.metrics.map(({ values, roll5, roll10, ...m }) => m),
+      }];
+    })),
+  });
   const matchList = matches.map(matchOut);
-  const full = { ...summary, players, benchmarks, intelligence, chemistry, forecast_check: forecasts, matches: matchList, metadata: metadata() };
+  const full = { ...summary, players, benchmarks, intelligence, patterns, chemistry, forecast_check: forecasts, matches: matchList, metadata: metadata() };
   return {
     full,
     summary,
-    players: { ...meta, players, benchmarks, intelligence, chemistry, metadata: metadata() },
+    players: { ...meta, players, benchmarks, intelligence, patterns, chemistry, metadata: metadata() },
     matches: { ...meta, matches: matchList },
   };
 }

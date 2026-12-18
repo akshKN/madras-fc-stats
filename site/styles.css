@@ -413,3 +413,20 @@ h3.sub { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; co
 .dims .dv2 { text-align: right; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .dims .dv2 .k { font-weight: 400; font-size: .78rem; }
 .bul li { color: inherit; }
+/* Collective patterns */
+.wwgrid { display: grid; grid-template-columns: 8.2rem 1fr; gap: 3px 10px; font-size: .86rem; margin-top: 6px; }
+.wwgrid > span:nth-child(odd) { color: var(--muted); }
+.warnline { color: var(--conceded); margin-top: 4px; }
+.faintc { opacity: .45; }
+.bul.qa li { margin-bottom: 4px; }
+.trend { padding: 10px 0; border-top: 1px solid var(--border); }
+.trend:first-of-type { border-top: 0; }
+.spark { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
+.sp-base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+.sp-dot { fill: var(--muted); opacity: .45; }
+.sp-r5 { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.sp-r10 { fill: none; stroke: var(--accent); stroke-width: 2; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; }
+.legend .lg { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); }
+.legend .lg.r5 { border-top: 1.5px solid var(--muted); }
+.legend .lg.base { border-top: 1px dashed var(--muted); }
