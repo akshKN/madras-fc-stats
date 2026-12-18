@@ -433,3 +433,13 @@ h3.sub { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; co
 .legend .lg { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); }
 .legend .lg.r5 { border-top: 1.5px solid var(--muted); }
 .legend .lg.base { border-top: 1px dashed var(--muted); }
+/* Player DNA side-by-side */
+.dims li.vs { grid-template-columns: 7.5rem 1fr 2.4rem; }
+.dims li.vs .dl { line-height: 1.25; }
+.dims li.vs .dl .k { display: block; font-size: .74rem; }
+.vsbars { display: grid; gap: 4px; }
+.vsbars .sbar { height: 8px; }
+.sbar.b2 i { background: var(--muted); }
+.legend .nw { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; }
+.legend .lg.solid { border-top: 3px solid var(--muted); }
+.legend .lg.r10 { border-top-width: 3px; }

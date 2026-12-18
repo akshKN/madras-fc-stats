@@ -1303,7 +1303,21 @@ function playerScoutHTML(rep, p, rows) {
   const roleWord = p.primary ? { forward: 'forwards', midfielder: 'midfielders', defender: 'defenders', goalkeeper: 'keepers' }[p.primary] : 'the squad';
   const pick = `<select id="sc-player" aria-label="Player">${rows.map((r) => `<option value="${esc(r.name)}"${r.name === p.name ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
   const low = p.evidence.level === 'low';
-  const dims = Object.entries(SC.DIMENSIONS).map(([k, d]) => `<li><span class="dl">${d.label}</span>${scoreBar(p.dims[k])}<span class="num dv">${p.dims[k] ?? '–'}</span></li>`).join('');
+  // Optional side-by-side: a second player's DNA drawn under each of this player's bars.
+  const q = state.scoutVs && state.scoutVs !== p.name ? rep.players.get(state.scoutVs) : null;
+  const vsPick = `<select id="sc-vs" aria-label="Compare with"><option value="">Compare with…</option>${rows.filter((r) => r.name !== p.name).map((r) => `<option value="${esc(r.name)}"${q && r.name === q.name ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select>`;
+  const dims = q
+    ? Object.entries(SC.DIMENSIONS).map(([k, d]) => {
+      const a = p.dims[k], b = q.dims[k], gap = a != null && b != null ? a - b : null;
+      const edge = gap == null || Math.abs(gap) < 8 ? '' : gap > 0 ? 'a' : 'b';
+      return `<li class="vs"><span class="dl">${d.label}${edge ? `<span class="k"> · ${edge === 'a' ? esc(p.name) : esc(q.name)} +${Math.abs(gap)}</span>` : gap != null ? '<span class="k"> · close</span>' : ''}</span>
+        <div class="vsbars">${scoreBar(a)}<div class="sbar b2" aria-hidden="true"><i style="width:${b ?? 0}%"></i><b></b></div></div>
+        <span class="num dv2">${a ?? '–'}<br><span class="k">${b ?? '–'}</span></span></li>`;
+    }).join('')
+    : Object.entries(SC.DIMENSIONS).map(([k, d]) => `<li><span class="dl">${d.label}</span>${scoreBar(p.dims[k])}<span class="num dv">${p.dims[k] ?? '–'}</span></li>`).join('');
+  const vsNote = q ? `<div class="legend k"><span class="nw"><span class="lg r10"></span> ${esc(p.name)} (top)</span><span class="nw"><span class="lg r5 solid"></span> ${esc(q.name)}</span><span>Gaps under 8 points: close</span></div>
+      ${q.primary !== p.primary ? `<p class="note warnnote">${esc(q.name)} mostly plays as a ${q.primary || 'different role'} and ${esc(p.name)} as a ${p.primary || 'mixed role'}, so each is scored against a different group. Compare shapes, not exact numbers.</p>` : ''}
+      ${q.evidence.level === 'low' ? `<p class="note warnnote">${esc(q.name)}: only ${q.roleApps} games in their role, so their scores sit close to 50.</p>` : ''}` : '';
   const styles = p.styles.length ? p.styles.map((st) => `<li class="block"><div class="row-between"><b>${esc(st.label)}</b><span class="evb ${st.strength === 'Strong' ? 'strong' : 'moderate'}">${st.strength}</span></div>
       <div class="k">${st.evidence.map((f) => `${esc(f.label)}${decMark(f.confirmed)} ${fmtVal(f.value, f.fmt)} vs ${fmtVal(f.avg, f.fmt)} avg`).join(' · ')}</div>
       ${st.decoded ? '<div class="k">Partly based on decoded event codes.</div>' : ''}</li>`).join('')
@@ -1326,9 +1340,9 @@ function playerScoutHTML(rep, p, rows) {
   const primaryNote = p.primary ? `${p.roleApps} of ${p.apps} games as ${ROLE_SHORT[p.primary]}` : `${p.apps} games`;
 
   return `<section class="card pad rise" id="sc-dna"><div class="card-head"><h2>Player DNA</h2>${evBadge(p.evidence)}</div>
-      <div class="cmp-pick">${pick}</div>
+      <div class="cmp-pick">${pick}${vsPick}</div>
       <p class="k">${esc(primaryNote)} · compared with the squad’s ${roleWord} · 50 = their average</p>
-      <ul class="dims">${dims}</ul>
+      ${vsNote}<ul class="dims">${dims}</ul>
       ${low ? `<p class="note warnnote">Only ${p.roleApps} games in this role — scores are pulled toward average and no verdicts are given.</p>` : ''}</section>
     <section class="card pad rise"><div class="card-head"><h2>Playing style</h2></div><ul class="list">${styles}</ul></section>
     <section class="card pad rise"><div class="card-head"><h2>Strengths &amp; weaknesses</h2></div>
@@ -1692,6 +1706,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'cmp-a') { state.cmp.a = e.target.value; render(); }
   if (e.target.id === 'cmp-b') { state.cmp.b = e.target.value; render(); }
   if (e.target.id === 'sc-player') { state.scout = e.target.value; render(); }
+  if (e.target.id === 'sc-vs') { state.scoutVs = e.target.value; render(); }
   if (e.target.id === 'in-player') { state.intel = e.target.value; render(); }
   if (e.target.id === 'af-from') { state.af.from = e.target.value; render(); }
   if (e.target.id === 'af-to') { state.af.to = e.target.value; render(); }
