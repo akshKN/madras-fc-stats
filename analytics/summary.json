@@ -1,16 +1,16 @@
 {
   "schema": "madras-fc-analytics",
   "calculation_version": "2026-12-18.1",
-  "generated_at": "2026-12-25T13:44:44.235Z",
-  "last_updated": "2026-12-25T13:44:37.635Z",
-  "last_new_match": "2026-12-25T05:58:03.727Z",
+  "generated_at": "2026-12-25T19:50:00.036Z",
+  "last_updated": "2026-12-25T19:49:50.359Z",
+  "last_new_match": "2026-12-25T19:49:50.359Z",
   "data_source": "EA SPORTS FC 27 Pro Clubs match data (EA’s unofficial public Clubs endpoints), collected every 2–4 hours by the Madras FC tracker. Not affiliated with or endorsed by EA.",
   "website": "https://clubsmadrasfc.netlify.app",
   "docs": "https://clubsmadrasfc.netlify.app/api/docs",
   "coverage": {
-    "tracked_matches": 172,
+    "tracked_matches": 176,
     "first_tracked": "2026-11-14T05:06:29.000Z",
-    "last_tracked": "2026-12-25T04:21:09.000Z",
+    "last_tracked": "2026-12-25T19:30:41.000Z",
     "match_types": [
       "league",
       "playoff"
@@ -24,13 +24,13 @@
     "skill_rating": null
   },
   "season_ea_totals": {
-    "played": 357,
-    "won": 168,
-    "drawn": 49,
-    "lost": 140,
-    "goals_for": 907,
-    "goals_against": 840,
-    "win_pct": 0.471,
+    "played": 361,
+    "won": 169,
+    "drawn": 50,
+    "lost": 142,
+    "goals_for": 914,
+    "goals_against": 849,
+    "win_pct": 0.468,
     "note": "EA’s own season totals for every FC 27 league and playoff game, including those before tracking."
   },
   "before_tracking": {
@@ -44,26 +44,26 @@
     "note": "EA season totals minus tracked matches. Totals only: no dates, opponents or scores exist for these games."
   },
   "tracked": {
-    "played": 172,
-    "won": 86,
-    "drawn": 22,
-    "lost": 64,
-    "goals_for": 458,
-    "goals_against": 398,
-    "win_pct": 0.5
+    "played": 176,
+    "won": 87,
+    "drawn": 23,
+    "lost": 66,
+    "goals_for": 465,
+    "goals_against": 407,
+    "win_pct": 0.494
   },
-  "recent_form": "WDWLLWWLWL",
+  "recent_form": "LWLDWDWLLW",
   "recent_form_note": "Last 10 tracked matches, newest first.",
   "by_month": [
     {
       "month": "December 2026",
-      "played": 111,
-      "won": 56,
-      "drawn": 14,
-      "lost": 41,
-      "goals_for": 310,
-      "goals_against": 261,
-      "win_pct": 0.505
+      "played": 115,
+      "won": 57,
+      "drawn": 15,
+      "lost": 43,
+      "goals_for": 317,
+      "goals_against": 270,
+      "win_pct": 0.496
     },
     {
       "month": "November 2026",
@@ -88,9 +88,9 @@
       "match_id": "232852813730029"
     },
     "longest_win_streak": 8,
-    "current_win_streak": 1,
+    "current_win_streak": 0,
     "longest_unbeaten_run": 9,
-    "current_unbeaten_run": 3
+    "current_unbeaten_run": 0
   },
   "by_squad_size": [
     {
@@ -106,25 +106,25 @@
     },
     {
       "human_players": 5,
-      "played": 55,
-      "won": 33,
+      "played": 57,
+      "won": 34,
       "drawn": 7,
-      "lost": 15,
-      "goals_for": 173,
-      "goals_against": 125,
-      "win_pct": 0.6,
-      "goal_diff_per_game": 0.873
+      "lost": 16,
+      "goals_for": 179,
+      "goals_against": 130,
+      "win_pct": 0.596,
+      "goal_diff_per_game": 0.86
     },
     {
       "human_players": 4,
-      "played": 90,
+      "played": 92,
       "won": 44,
-      "drawn": 11,
-      "lost": 35,
-      "goals_for": 239,
-      "goals_against": 212,
-      "win_pct": 0.489,
-      "goal_diff_per_game": 0.3
+      "drawn": 12,
+      "lost": 36,
+      "goals_for": 240,
+      "goals_against": 216,
+      "win_pct": 0.478,
+      "goal_diff_per_game": 0.261
     },
     {
       "human_players": 3,
@@ -162,22 +162,22 @@
   ],
   "by_opponent_strength": {
     "stronger_than_us": {
-      "played": 71,
+      "played": 73,
       "won": 11,
-      "drawn": 10,
-      "lost": 50,
-      "goals_for": 109,
-      "goals_against": 224,
-      "win_pct": 0.155
+      "drawn": 11,
+      "lost": 51,
+      "goals_for": 110,
+      "goals_against": 228,
+      "win_pct": 0.151
     },
     "weaker_or_equal": {
-      "played": 100,
-      "won": 74,
+      "played": 102,
+      "won": 75,
       "drawn": 12,
-      "lost": 14,
-      "goals_for": 343,
-      "goals_against": 172,
-      "win_pct": 0.74
+      "lost": 15,
+      "goals_for": 349,
+      "goals_against": 177,
+      "win_pct": 0.735
     },
     "unrated_matches": 1,
     "note": "Opponent vs our EA skill rating at the time (looked up just after the match)."
@@ -186,10 +186,10 @@
     {
       "archetype": "Magician",
       "line": "Forward",
-      "player_games": 279,
-      "win_pct": 0.513,
-      "avg_rating": 7.753,
-      "goals_plus_assists_per_game": 1.384,
+      "player_games": 286,
+      "win_pct": 0.507,
+      "avg_rating": 7.741,
+      "goals_plus_assists_per_game": 1.367,
       "players": [
         "AkshKN",
         "KRRN96",
@@ -204,10 +204,10 @@
     {
       "archetype": "Creator",
       "line": "Midfielder",
-      "player_games": 187,
-      "win_pct": 0.545,
-      "avg_rating": 8.106,
-      "goals_plus_assists_per_game": 1.225,
+      "player_games": 192,
+      "win_pct": 0.536,
+      "avg_rating": 8.081,
+      "goals_plus_assists_per_game": 1.198,
       "players": [
         "AkshKN",
         "KRRN96",
@@ -219,10 +219,10 @@
     {
       "archetype": "Marauder",
       "line": "Defender",
-      "player_games": 80,
-      "win_pct": 0.488,
-      "avg_rating": 8.231,
-      "goals_plus_assists_per_game": 0.325,
+      "player_games": 83,
+      "win_pct": 0.482,
+      "avg_rating": 8.206,
+      "goals_plus_assists_per_game": 0.313,
       "players": [
         "naveenboltz"
       ]
@@ -230,10 +230,10 @@
     {
       "archetype": "Finisher",
       "line": "Forward",
-      "player_games": 67,
-      "win_pct": 0.448,
-      "avg_rating": 7.463,
-      "goals_plus_assists_per_game": 1.313,
+      "player_games": 70,
+      "win_pct": 0.443,
+      "avg_rating": 7.5,
+      "goals_plus_assists_per_game": 1.343,
       "players": [
         "KRRN96",
         "LastDance2021",
@@ -310,11 +310,11 @@
       "outcome": null,
       "verdict": null,
       "during": {
-        "games": 155,
-        "won": 77,
-        "drawn": 20,
-        "lost": 58,
-        "win_pct": 0.497
+        "games": 159,
+        "won": 78,
+        "drawn": 21,
+        "lost": 60,
+        "win_pct": 0.491
       },
       "before_baseline_games": 10
     }
