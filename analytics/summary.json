@@ -1,8 +1,8 @@
 {
   "schema": "madras-fc-analytics",
   "calculation_version": "2026-12-18.1",
-  "generated_at": "2026-12-31T09:24:42.465Z",
-  "last_updated": "2026-12-31T09:24:35.996Z",
+  "generated_at": "2026-12-31T17:54:06.210Z",
+  "last_updated": "2026-12-31T17:53:59.189Z",
   "last_new_match": "2026-12-25T23:58:44.510Z",
   "data_source": "EA SPORTS FC 27 Pro Clubs match data (EA’s unofficial public Clubs endpoints), collected every 2–4 hours by the Madras FC tracker. Not affiliated with or endorsed by EA.",
   "website": "https://clubsmadrasfc.netlify.app",
